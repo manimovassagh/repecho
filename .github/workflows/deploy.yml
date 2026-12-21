@@ -71,9 +71,9 @@ jobs:
         run: |
           # Replace each variable in the production environment; unset ones are removed.
           for name in HEVY_CLIENT_ID HEVY_CLIENT_SECRET SESSION_SECRET GITHUB_MODELS_TOKEN APP_URL HEVY_REDIRECT_URI; do
-            vercel env rm "$name" production --yes --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN" > /dev/null 2>&1 || true
+            vercel env rm "$name" production --yes --scope "$VERCEL_SCOPE" --project "$VERCEL_PROJECT" --token "$VERCEL_TOKEN" > /dev/null 2>&1 || true
             if [ -n "${!name}" ]; then
-              printf '%s' "${!name}" | vercel env add "$name" production --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN" > /dev/null
+              printf '%s' "${!name}" | vercel env add "$name" production --scope "$VERCEL_SCOPE" --project "$VERCEL_PROJECT" --token "$VERCEL_TOKEN" > /dev/null
               echo "set $name"
             else
               echo "skip $name (not configured)"
@@ -82,7 +82,7 @@ jobs:
 
       - name: Deploy to production
         run: |
-          url=$(vercel deploy --prod --yes --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN")
+          url=$(vercel deploy --prod --yes --scope "$VERCEL_SCOPE" --project "$VERCEL_PROJECT" --token "$VERCEL_TOKEN")
           echo "Deployed: $url"
           echo "### Deployed to production: https://repecho.vercel.app ($url)" >> "$GITHUB_STEP_SUMMARY"
 
