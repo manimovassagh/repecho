@@ -1,5 +1,7 @@
 # RepEcho
 
+[![Test & deploy](https://github.com/manimovassagh/repecho/actions/workflows/deploy.yml/badge.svg)](https://github.com/manimovassagh/repecho/actions/workflows/deploy.yml)
+
 **Log your sets by voice. They land in Hevy.**
 
 RepEcho is a phone-first web app (PWA) for lifters who don't want to look at a screen between sets.
