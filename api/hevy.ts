@@ -10,8 +10,7 @@ const API = 'https://api.hevyapp.com';
 const GET_ROUTES: Record<string, { params: string[] }> = {
   routines: { params: ['page', 'pageSize'] },
   exercise_templates: { params: ['page', 'pageSize'] },
-  'workouts/count': { params: [] },
-  'user/info': { params: [] },
+  'workouts/count': { params: [] }, // read-workout is included in modify-workout
 };
 
 function intParam(v: unknown, min: number, max: number): string | null {

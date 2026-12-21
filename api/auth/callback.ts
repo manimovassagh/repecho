@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { parseCookies, redirectUri, setCookie, tokenRequest, writeSession } from '../_lib/session.js';
+import { parseCookies, setCookie, tokenRequest, writeSession } from '../_lib/session.js';
 
 function back(res: VercelResponse, error?: string) {
   res.setHeader('Cache-Control', 'no-store');
@@ -23,7 +23,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!code) return back(res, 'missing_code');
   if (!expected || !state || !same(expected, state)) return back(res, 'state_mismatch');
   try {
-    const t = await tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: redirectUri(req) });
+    const t = await tokenRequest({ grant_type: 'authorization_code', code });
     if (!t.access_token || !t.refresh_token) return back(res, 'token_failed');
     writeSession(res, {
       at: t.access_token,

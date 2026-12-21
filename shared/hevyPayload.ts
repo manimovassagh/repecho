@@ -23,7 +23,6 @@ export interface HevyWorkoutBody {
     exercises: {
       exercise_template_id: string;
       superset_id: number | null;
-      notes: string | null;
       sets: HevySet[];
     }[];
   };
@@ -52,7 +51,6 @@ export function buildHevyWorkout(w: Workout, o: PayloadOptions): HevyWorkoutBody
         .map((e) => ({
           exercise_template_id: e.template_id,
           superset_id: e.superset_id,
-          notes: null,
           sets: e.sets.map((s) => ({
             type: s.type,
             weight_kg: usesWeight(e.ex_type) || s.weight_kg ? s.weight_kg ?? 0 : null,

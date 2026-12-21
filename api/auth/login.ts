@@ -14,7 +14,6 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
   const url = new URL('https://hevy.com/oauth/authorize');
   url.searchParams.set('client_id', clientId);
   url.searchParams.set('redirect_uri', redirectUri(req));
-  url.searchParams.set('response_type', 'code');
   url.searchParams.set('state', state);
   if (process.env.HEVY_SCOPES) url.searchParams.set('scope', process.env.HEVY_SCOPES);
   res.setHeader('Cache-Control', 'no-store');

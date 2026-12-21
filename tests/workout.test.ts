@@ -98,7 +98,6 @@ test('payload shape', () => {
   assert.deepEqual(body.workout.exercises[0], {
     exercise_template_id: bench.id,
     superset_id: null,
-    notes: null,
     sets: [{ type: 'warmup', weight_kg: 60, reps: 10, distance_meters: null, duration_seconds: null, custom_metric: null, rpe: 7.5 }],
   });
   assert.deepEqual(payloadProblems(w), []);

@@ -29,7 +29,6 @@ export const WorkoutBody = z
               .object({
                 exercise_template_id: z.string().min(1).max(64),
                 superset_id: z.number().int().nullable(),
-                notes: z.string().max(1000).nullable(),
                 sets: z.array(set).min(1).max(100),
               })
               .strict(),
