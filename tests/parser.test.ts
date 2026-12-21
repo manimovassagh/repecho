@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { parseLocal, type LocalParseContext } from '../shared/localParser.js';
+import { normaliseNumbers } from '../shared/numbers.js';
+
+const ctx: LocalParseContext = { unit: 'kg', last: { weight_kg: 60, reps: 10 } };
+const one = (t: string, c = ctx) => {
+  const r = parseLocal(t, c);
+  assert.equal(r.actions.length, 1, t);
+  return { ...r.actions[0], confident: r.confident };
+};
+
+test('number words', () => {
+  assert.equal(normaliseNumbers('twenty two and a half'), '22.5');
+  assert.equal(normaliseNumbers('one hundred and twenty'), '120');
+  assert.equal(normaliseNumbers('twelve reps'), '12 reps');
+  assert.equal(normaliseNumbers('sixty two point five'), '62.5');
+  assert.equal(normaliseNumbers('22,5 kg'), '22.5 kg');
+});
+
+const SETS: [string, Partial<ReturnType<typeof one>>][] = [
+  ['bench press, 20 kilos, 12 reps', { kind: 'add_set', exercise_name: 'bench press', weight: 20, unit: 'kg', reps: 12 }],
+  ['Bench Press 20kg 12 reps', { kind: 'add_set', weight: 20, reps: 12 }],
+  ['squats 100 for 5', { exercise_name: 'squats', weight: 100, reps: 5 }],
+  ['deadlift 140 x 3', { exercise_name: 'deadlift', weight: 140, reps: 3 }],
+  ['lat pulldown 60 by 10', { exercise_name: 'lat pulldown', weight: 60, reps: 10 }],
+  ['twenty two and a half kilos twelve reps', { exercise_name: null, weight: 22.5, reps: 12 }],
+  ['warm up set 40 kilos 10 reps', { set_type: 'warmup', weight: 40, reps: 10 }],
+  ['100 pounds 8 reps to failure', { unit: 'lb', weight: 100, reps: 8, set_type: 'failure' }],
+  ['drop set 30 kg 12', { set_type: 'dropset', weight: 30, reps: 12 }],
+  ['3 sets of 10 at 50 kilos', { count: 3, reps: 10, weight: 50 }],
+  ['pull ups bodyweight 8 reps', { exercise_name: 'pull ups', weight: 0, reps: 8 }],
+  ['plank 60 seconds', { exercise_name: 'plank', duration_seconds: 60 }],
+  ['plank one minute thirty seconds', { duration_seconds: 90 }],
+  ['RPE 8 bench 100 5', { rpe: 8, weight: 100, reps: 5, exercise_name: 'bench' }],
+  ['one arm row 30 kg 10', { exercise_name: 'single arm row', weight: 30, reps: 10 }],
+  ['12 reps', { kind: 'add_set', exercise_name: null, reps: 12, weight: null }],
+  ['60 kilos', { kind: 'add_set', weight: 60, reps: null }],
+  ['I did 8 reps with 70 kilos', { weight: 70, reps: 8, exercise_name: null }],
+];
+
+for (const [text, want] of SETS) {
+  test(`set: ${text}`, () => {
+    const got = one(text);
+    for (const [k, v] of Object.entries(want)) assert.deepEqual(got[k as keyof typeof got], v, `${text} → ${k}`);
+    assert.equal(got.confident, true, `${text} should be confident`);
+  });
+}
+
+test('defaults to the user unit when none is said', () => {
+  assert.equal(one('bench 135 8', { unit: 'lb', last: null }).unit, 'lb');
+});
+
+test('commands', () => {
+  for (const t of ['undo', 'Undo that.', 'scratch that', 'delete last set', 'remove that']) assert.equal(one(t).kind, 'undo', t);
+  for (const t of ["I'm done", 'finish workout', 'done', 'end session', "that's it for today"]) assert.equal(one(t).kind, 'finish', t);
+  for (const t of ['next exercise', 'next', 'move on']) assert.equal(one(t).kind, 'next_exercise', t);
+  for (const t of ['same again', 'same', 'one more', 'another set', 'repeat that', 'again']) {
+    const a = one(t);
+    assert.equal(a.kind, 'repeat_last', t);
+    assert.equal(a.count, 1, t);
+  }
+  assert.equal(one('same again twice').count, 2);
+  assert.equal(one('same again 3 times').count, 3);
+});
+
+test('corrections pick reps or weight by closeness to the last set', () => {
+  assert.deepEqual({ ...one('no, 11'), confident: undefined }, { kind: 'edit_last', set_type: null, reps: 11, confident: undefined });
+  const w = one('no 62.5');
+  assert.equal(w.kind, 'edit_last');
+  assert.equal(w.weight, 62.5);
+  assert.equal(w.reps, undefined);
+  assert.equal(one('actually 12 reps').reps, 12);
+  assert.equal(one('make that 65 kilos').weight, 65);
+  const both = one('no, 50 kilos 8 reps');
+  assert.equal(both.weight, 50);
+  assert.equal(both.reps, 8);
+  assert.equal(one('no that was a warm up').set_type, 'warmup');
+});
+
+test('switching exercise by name only', () => {
+  const a = one('incline dumbbell press');
+  assert.equal(a.kind, 'switch_exercise');
+  assert.equal(a.exercise_name, 'incline dumbbell press');
+});
+
+test('ambiguous input is flagged for the LLM', () => {
+  assert.equal(parseLocal('bench 12', ctx).confident, false);
+  assert.equal(parseLocal('what is the weather', ctx).confident, true); // switch_exercise, but matching will fail and go to the LLM
+  assert.equal(parseLocal('no', ctx).confident, false);
+  assert.equal(parseLocal('5 10 15 20', ctx).confident, false);
+});

@@ -34,7 +34,12 @@ const ALIASES: [RegExp, string][] = [
   [/\bcalf raises?\b/g, 'calf raise'],
   [/\bleg extensions?\b/g, 'leg extension'],
   [/\bbench\b(?! press)/g, 'bench press'],
+  // A bare "curl" is a biceps curl.
+  [/(?<!\b(?:hammer|preacher|leg|bicep|biceps|wrist|concentration|spider|reverse|bar|cable|drag|zottman) )\bcurls?\b/g, 'bicep curl'],
 ];
+
+/** When no equipment is said, which variant someone most likely means. */
+const EQUIP_PRIOR: Record<string, number> = { '': 0.05, barbell: 0.04, dumbbell: 0.03, machine: 0.02, cable: 0.01 };
 
 /** Plural/inflection -> singular, for the last letters of a token. */
 function stem(t: string): string {
@@ -88,12 +93,17 @@ function tokenSim(a: string, b: string): number {
 export interface Match {
   template: ExerciseTemplate;
   score: number;
+  /** Title without the "(Equipment)" suffix. */
+  base: string;
+  /** The query named no equipment. */
+  noEquip: boolean;
 }
 
 interface Prepared {
   t: ExerciseTemplate;
   toks: string[];
   equip: string | null;
+  base: string;
 }
 
 const cache = new WeakMap<ExerciseTemplate[], Prepared[]>();
@@ -104,7 +114,7 @@ function prepare(list: ExerciseTemplate[]): Prepared[] {
     p = list.map((t) => {
       const toks = tokens(t.title, true);
       const m = /\(([^)]+)\)\s*$/.exec(t.title);
-      return { t, toks, equip: m ? normaliseName(m[1]) : null };
+      return { t, toks, equip: m ? normaliseName(m[1]) : null, base: normaliseName(t.title.replace(/\s*\([^)]*\)\s*$/, '')) };
     });
     cache.set(list, p);
   }
@@ -123,7 +133,7 @@ export function matchExercises(query: string, list: ExerciseTemplate[], opts: Ma
   if (!q.length) return [];
   const qEquip = q.filter((t) => EQUIPMENT.has(t));
   const out: Match[] = [];
-  for (const { t, toks, equip } of prepare(list)) {
+  for (const { t, toks, equip, base } of prepare(list)) {
     let hit = 0;
     for (const qt of q) {
       let best = 0;
@@ -138,10 +148,9 @@ export function matchExercises(query: string, list: ExerciseTemplate[], opts: Ma
     const precision = covered / nonEquipTitle; // how much of the title was said
     let score = recall * 0.65 + precision * 0.35;
     if (qEquip.length && equip && !qEquip.some((e) => equip.includes(e))) score -= 0.25;
-    if (!qEquip.length && equip === 'barbell') score += 0.03; // Hevy default variant
-    if (!qEquip.length && equip === 'machine') score += 0.01;
+    if (!qEquip.length) score += EQUIP_PRIOR[equip ?? ''] ?? 0;
     if (opts.preferred?.has(t.id)) score += 0.2;
-    out.push({ template: t, score });
+    out.push({ template: t, score, base, noEquip: !qEquip.length });
   }
   out.sort((a, b) => b.score - a.score || a.template.title.length - b.template.title.length);
   return out.slice(0, opts.limit ?? 10);
@@ -152,6 +161,11 @@ export function confidentMatch(matches: Match[], preferred?: Set<string>): Exerc
   const [a, b] = matches;
   if (!a) return null;
   const gap = b ? a.score - b.score : 1;
+  // Same exercise, different equipment, none said: take the most common variant.
+  if (b && a.noEquip && a.base === b.base && a.score >= 0.95 && gap > 0) {
+    const c = matches[2];
+    if (!c || c.base === a.base || a.score - c.score >= 0.04) return a.template;
+  }
   if (a.score >= 0.95 && gap >= 0.04) return a.template;
   if (a.score >= 0.8 && gap >= 0.12) return a.template;
   if (preferred?.has(a.template.id) && a.score >= 0.85 && gap >= 0.05) return a.template;

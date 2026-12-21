@@ -1,0 +1,272 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { matchExercises } from '../shared/exerciseMatch';
+import type { ExerciseTemplate, LoggedSet, SetType, Unit } from '../shared/types';
+import { SET_TYPES } from '../shared/types';
+import { LB_TO_KG, describeSet, usesDuration, usesReps, usesWeight } from '../shared/workout';
+import { listen, speechSupported, type Listener } from './lib/speech';
+
+export function Spinner() {
+  return <span className="spinner" aria-hidden="true" />;
+}
+
+/* ---------- Mic: hold to talk, or tap to start and tap to stop ---------- */
+
+export function MicButton({ onText, busy }: { onText: (t: string) => void; busy: boolean }) {
+  const [listening, setListening] = useState(false);
+  const [interim, setInterim] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const rec = useRef<Listener | null>(null);
+  const downAt = useRef(0);
+  const timer = useRef<number>();
+  const supported = speechSupported();
+
+  const stop = () => {
+    rec.current?.stop();
+    window.clearTimeout(timer.current);
+  };
+
+  const start = () => {
+    setError(null);
+    setInterim('');
+    setListening(true);
+    rec.current = listen(true, {
+      onInterim: setInterim,
+      onFinal: (t) => onText(t),
+      onError: (code) =>
+        setError(
+          code === 'not-allowed' || code === 'service-not-allowed'
+            ? 'Microphone blocked. Allow it in your browser settings, or type below.'
+            : code === 'network'
+              ? 'Speech service unreachable. Type below instead.'
+              : `Mic error (${code}). Try again or type below.`,
+        ),
+      onEnd: () => {
+        setListening(false);
+        setInterim('');
+        rec.current = null;
+      },
+    });
+    // Safety net: never leave the mic open.
+    timer.current = window.setTimeout(stop, 20_000);
+  };
+
+  useEffect(() => () => rec.current?.abort(), []);
+
+  if (!supported) {
+    return (
+      <p className="hint">
+        Voice input isn't supported in this browser. Use the text box (your keyboard's 🎤 dictation works too), or open RepEcho in
+        Chrome or Safari.
+      </p>
+    );
+  }
+
+  return (
+    <div className="mic-wrap">
+      <button
+        type="button"
+        className={`mic ${listening ? 'on' : ''}`}
+        disabled={busy && !listening}
+        aria-label={listening ? 'Stop listening' : 'Hold to talk'}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          if (listening) return stop(); // second tap in tap mode
+          downAt.current = Date.now();
+          start();
+        }}
+        onPointerUp={() => {
+          if (listening && Date.now() - downAt.current > 450) stop(); // released after holding
+        }}
+        onPointerCancel={() => listening && stop()}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true">
+          <path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z" />
+        </svg>
+      </button>
+      <div className="mic-label" aria-live="polite">
+        {listening ? interim || 'Listening…' : busy ? 'Thinking…' : 'Hold to talk · or tap, speak, tap'}
+      </div>
+      {error && <div className="err small">{error}</div>}
+    </div>
+  );
+}
+
+export function TextCommand({ onText, busy }: { onText: (t: string) => void; busy: boolean }) {
+  const [v, setV] = useState('');
+  return (
+    <form
+      className="textcmd"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const t = v.trim();
+        if (t) onText(t);
+        setV('');
+      }}
+    >
+      <input
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        placeholder='e.g. "bench 60 kilos 10 reps"'
+        enterKeyHint="send"
+        autoComplete="off"
+        autoCorrect="off"
+        aria-label="Type a set"
+      />
+      <button type="submit" disabled={busy || !v.trim()}>
+        Log
+      </button>
+    </form>
+  );
+}
+
+/* ---------- Set editing ---------- */
+
+const typeLabel: Record<SetType, string> = { normal: 'Normal', warmup: 'Warm-up', dropset: 'Drop set', failure: 'Failure' };
+
+function NumField(props: { label: string; value: number | null; step?: string; onChange: (v: number | null) => void }) {
+  const [text, setText] = useState(props.value == null ? '' : String(props.value));
+  useEffect(() => setText(props.value == null ? '' : String(props.value)), [props.value]);
+  return (
+    <label className="numfield">
+      <span>{props.label}</span>
+      <input
+        inputMode="decimal"
+        value={text}
+        onChange={(e) => {
+          const t = e.target.value.replace(',', '.');
+          setText(t);
+          if (t === '') props.onChange(null);
+          else if (!Number.isNaN(Number(t))) props.onChange(Number(t));
+        }}
+      />
+    </label>
+  );
+}
+
+export function SetEditor(props: {
+  set: LoggedSet;
+  exType: string;
+  unit: Unit;
+  onChange: (patch: Partial<LoggedSet>) => void;
+  onDelete: () => void;
+  onClose?: () => void;
+}) {
+  const { set: s, exType, unit } = props;
+  const shown = s.weight_kg == null ? null : unit === 'lb' ? Math.round((s.weight_kg / LB_TO_KG) * 10) / 10 : s.weight_kg;
+  return (
+    <div className="seteditor">
+      <div className="row">
+        {(usesWeight(exType) || s.weight_kg != null) && (
+          <NumField
+            label={unit}
+            value={shown}
+            onChange={(v) => props.onChange({ weight_kg: v == null ? null : unit === 'lb' ? Math.round(v * LB_TO_KG * 1000) / 1000 : v })}
+          />
+        )}
+        {(usesReps(exType) || s.reps != null) && (
+          <NumField label="reps" value={s.reps} onChange={(v) => props.onChange({ reps: v == null ? null : Math.round(v) })} />
+        )}
+        {(usesDuration(exType) || s.duration_seconds != null) && (
+          <NumField label="sec" value={s.duration_seconds} onChange={(v) => props.onChange({ duration_seconds: v == null ? null : Math.round(v) })} />
+        )}
+      </div>
+      <div className="row types">
+        {SET_TYPES.map((t) => (
+          <button key={t} type="button" className={`chip ${s.type === t ? 'sel' : ''}`} onClick={() => props.onChange({ type: t })}>
+            {typeLabel[t]}
+          </button>
+        ))}
+      </div>
+      {s.transcript && <div className="transcript">“{s.transcript}”</div>}
+      <div className="row end">
+        <button type="button" className="danger ghost" onClick={props.onDelete}>
+          Delete set
+        </button>
+        {props.onClose && (
+          <button type="button" className="ghost" onClick={props.onClose}>
+            Done
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function SetLine({ set, index, unit, active, onClick }: { set: LoggedSet; index: number; unit: Unit; active?: boolean; onClick?: () => void }) {
+  const badge = set.type === 'warmup' ? 'W' : set.type === 'dropset' ? 'D' : set.type === 'failure' ? 'F' : String(index);
+  return (
+    <button type="button" className={`setline ${active ? 'active' : ''}`} onClick={onClick}>
+      <span className={`badge t-${set.type}`}>{badge}</span>
+      <span>{describeSet({ ...set, type: 'normal' }, unit) || '—'}</span>
+    </button>
+  );
+}
+
+/* ---------- Exercise picker (search the user's Hevy exercises) ---------- */
+
+export function ExercisePicker({ templates, onPick, onClose }: { templates: ExerciseTemplate[]; onPick: (t: ExerciseTemplate) => void; onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const results = useMemo(
+    () => (q.trim() ? matchExercises(q, templates, { limit: 30 }).map((m) => m.template) : templates.slice(0, 30)),
+    [q, templates],
+  );
+  return (
+    <div className="sheet" role="dialog" aria-label="Add exercise">
+      <div className="sheet-head">
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search exercises" aria-label="Search exercises" />
+        <button className="ghost" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      {!templates.length && <p className="hint">Your exercise list is still loading…</p>}
+      <ul className="picklist">
+        {results.map((t) => (
+          <li key={t.id}>
+            <button onClick={() => onPick(t)}>
+              {t.title}
+              {t.is_custom && <small> · custom</small>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="toggle">
+      <span>
+        {label}
+        {hint && <small>{hint}</small>}
+      </span>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  );
+}
+
+export const EXAMPLES = [
+  'bench press, 60 kilos, 10 reps',
+  'same again',
+  'no, 9',
+  'squats 100 for 5, warm up',
+  '3 sets of 12 at 20 kilos',
+  'pull ups, bodyweight, 8 reps',
+  'plank 60 seconds',
+  'undo',
+  'next exercise',
+  "I'm done",
+];
+
+export function Credits() {
+  return (
+    <p className="credits">
+      RepEcho · built by{' '}
+      <a href="https://github.com/manimovassagh" target="_blank" rel="noreferrer">
+        ManiS
+      </a>{' '}
+      for Hevy Labs · not affiliated with Hevy
+    </p>
+  );
+}

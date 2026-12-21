@@ -1,0 +1,324 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ExerciseTemplate, LogEntry, LoggedSet, Settings, Workout } from '../shared/types';
+import { addExercise, applyAction, deleteSet, newWorkout, removeExercise, updateSet } from '../shared/workout';
+import { Spinner } from './components';
+import { ApiError, getMe, logout, type Me } from './lib/api';
+import { getRoutines, getTemplates, type Routine } from './lib/hevyData';
+import { interpret } from './lib/interpret';
+import { buzz, say } from './lib/speech';
+import {
+  cacheClear,
+  isOnboarded,
+  loadSettings,
+  loadUndo,
+  loadWorkout,
+  saveSettings,
+  saveUndo,
+  saveWorkout,
+  setOnboarded,
+} from './lib/storage';
+import { useWakeLock } from './lib/wakeLock';
+import { Connect } from './screens/Connect';
+import { Home } from './screens/Home';
+import { Review } from './screens/Review';
+import { SettingsView } from './screens/SettingsView';
+import { WorkoutView } from './screens/WorkoutView';
+
+type Screen = 'home' | 'workout' | 'review' | 'settings' | 'done';
+
+function guessType(sets: { weight_kg: number | null; reps: number | null; duration_seconds?: number | null }[]) {
+  if (sets.some((s) => s.duration_seconds)) return 'duration';
+  if (sets.some((s) => s.weight_kg)) return 'weight_reps';
+  return 'reps_only';
+}
+
+export default function App() {
+  const [me, setMe] = useState<Me | null>(null);
+  const [meError, setMeError] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [workout, setWorkoutState] = useState<Workout | null>(loadWorkout);
+  const [undo, setUndoState] = useState<Workout[]>(loadUndo);
+  const [screen, setScreen] = useState<Screen>(() => (loadWorkout() ? 'workout' : 'home'));
+  const [templates, setTemplates] = useState<ExerciseTemplate[]>([]);
+  const [templatesState, setTemplatesState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [routines, setRoutines] = useState<Routine[] | null>(null);
+  const [routinesError, setRoutinesError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ text: string; ok: boolean; heard?: string } | null>(null);
+  const [firstRun, setFirstRun] = useState(!isOnboarded());
+  const [savedId, setSavedId] = useState<string | null>(null);
+
+  // Refs so async voice handling always sees the latest state.
+  const wRef = useRef(workout);
+  const undoRef = useRef(undo);
+
+  const commit = useCallback((w: Workout | null, stack?: Workout[]) => {
+    wRef.current = w;
+    setWorkoutState(w);
+    saveWorkout(w);
+    if (stack) {
+      undoRef.current = stack;
+      setUndoState(stack);
+      saveUndo(stack);
+    }
+  }, []);
+
+  useWakeLock(settings.keepAwake && screen === 'workout');
+
+  // Who am I? Also reads ?connected / ?auth_error after the OAuth redirect.
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.has('auth_error')) setAuthError(q.get('auth_error'));
+    if (q.has('auth_error') || q.has('connected')) history.replaceState(null, '', '/');
+    getMe()
+      .then(setMe)
+      .catch(() => setMeError(true));
+  }, []);
+
+  const loadHevyData = useCallback(
+    (force = false) => {
+      if (!me?.connected || !me.user) return;
+      const uid = me.user.id;
+      setTemplatesState('loading');
+      getTemplates(uid, force)
+        .then((t) => {
+          setTemplates(t);
+          setTemplatesState('ready');
+        })
+        .catch(() => setTemplatesState('error'));
+      setRoutinesError(null);
+      if (force) setRoutines(null);
+      getRoutines(uid, force)
+        .then(setRoutines)
+        .catch((e) => setRoutinesError(e instanceof ApiError && e.status === 0 ? "You're offline." : "Couldn't load routines from Hevy."));
+    },
+    [me],
+  );
+  useEffect(() => loadHevyData(), [loadHevyData]);
+
+  const updateSettings = (s: Settings) => {
+    setSettings(s);
+    saveSettings(s);
+  };
+
+  const notify = (text: string, ok: boolean, heard?: string) => {
+    setFeedback({ text, ok, heard });
+    buzz(ok);
+    if (settings.voiceFeedback) say(text);
+  };
+
+  const handleText = async (text: string) => {
+    const w0 = wRef.current;
+    if (!w0) return;
+    setBusy(true);
+    try {
+      const { items } = await interpret(text, w0, settings, templates, Boolean(me?.ai));
+      let w = wRef.current ?? w0;
+      let stack = undoRef.current;
+      const msgs: string[] = [];
+      let ok = items.length > 0;
+      let finish = false;
+      for (const it of items) {
+        if (it.action.kind === 'undo') {
+          if (stack.length) {
+            w = stack[stack.length - 1];
+            stack = stack.slice(0, -1);
+            msgs.push('Undone');
+          } else {
+            msgs.push('Nothing to undo');
+            ok = false;
+          }
+          continue;
+        }
+        const r = applyAction(w, it.action, { settings, transcript: text, exercise: it.exercise, unresolvedName: it.unresolvedName });
+        if (r.changed) stack = [...stack, w];
+        w = r.workout;
+        msgs.push(r.message);
+        ok = ok && r.ok;
+        finish ||= Boolean(r.finish);
+      }
+      if (!items.length) msgs.push("Sorry, I didn't get that");
+      const entry: LogEntry = { at: new Date().toISOString(), text, result: msgs.join('. '), ok };
+      w = { ...w, log: [...w.log, entry].slice(-80) };
+      commit(w, stack);
+      notify(msgs.join('. '), ok, text);
+      if (finish) setScreen('review');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doUndo = () => {
+    const stack = undoRef.current;
+    if (!stack.length) return;
+    commit(stack[stack.length - 1], stack.slice(0, -1));
+    notify('Undone', true);
+  };
+
+  const mutate = (fn: (w: Workout) => Workout) => {
+    const w = wRef.current;
+    if (!w) return;
+    commit(fn(w), [...undoRef.current, w]);
+  };
+
+  const startWorkout = (r?: Routine) => {
+    let w = newWorkout(r?.title ?? 'Voice workout', r?.id ?? null);
+    if (r) {
+      const byId = new Map(templates.map((t) => [t.id, t]));
+      for (const e of r.exercises) {
+        const t = byId.get(e.exercise_template_id) ?? { id: e.exercise_template_id, title: e.title, type: guessType(e.sets) };
+        w = addExercise(w, t, e.sets.filter((s) => s.type !== 'warmup').length || undefined, e.superset_id);
+      }
+    }
+    commit(w, []);
+    setFeedback(null);
+    setScreen('workout');
+  };
+
+  const editSet = (exKey: string, setId: string, patch: Partial<LoggedSet>) => mutate((w) => updateSet(w, exKey, setId, patch));
+  const delSet = (exKey: string, setId: string) => mutate((w) => deleteSet(w, exKey, setId));
+
+  if (meError) {
+    return (
+      <main className="screen center">
+        <p>Can't reach RepEcho right now. Check your connection.</p>
+        <button className="primary" onClick={() => location.reload()}>
+          Retry
+        </button>
+      </main>
+    );
+  }
+  if (!me) {
+    return (
+      <main className="screen center">
+        <Spinner />
+      </main>
+    );
+  }
+  if (!me.connected || !me.user) return <Connect error={authError} />;
+
+  const user = me.user;
+
+  if (screen === 'settings') {
+    return (
+      <SettingsView
+        settings={settings}
+        onChange={updateSettings}
+        name={user.name}
+        onBack={() => setScreen(wRef.current ? 'workout' : 'home')}
+        onRefresh={() => {
+          cacheClear('');
+          loadHevyData(true);
+          setScreen('home');
+        }}
+        onHelp={() => {
+          setFirstRun(true);
+          setScreen('home');
+        }}
+        onLogout={async () => {
+          if (wRef.current && !confirm('You have an unsaved workout on this phone. Disconnect anyway? (The workout stays here.)')) return;
+          await logout().catch(() => undefined);
+          cacheClear('');
+          setMe({ connected: false });
+        }}
+      />
+    );
+  }
+
+  if (screen === 'done') {
+    return (
+      <main className="screen center done">
+        <div className="big-check" aria-hidden="true">
+          ✓
+        </div>
+        <h1>Saved to Hevy</h1>
+        <p className="hint">Open the Hevy app to see it in your feed{savedId ? '' : ' (pull to refresh)'}.</p>
+        <button className="btn primary big" onClick={() => setScreen('home')}>
+          Done
+        </button>
+      </main>
+    );
+  }
+
+  if (workout && screen === 'review') {
+    return (
+      <Review
+        workout={workout}
+        settings={settings}
+        onBack={() => setScreen('workout')}
+        onEditSet={editSet}
+        onDeleteSet={delSet}
+        onReconnect={() => (location.href = '/api/auth/login')}
+        onDiscard={() => {
+          commit(null, []);
+          setScreen('home');
+        }}
+        onSaved={(id) => {
+          setSavedId(id);
+          commit(null, []);
+          setScreen('done');
+        }}
+      />
+    );
+  }
+
+  if (workout && screen === 'workout') {
+    return (
+      <WorkoutView
+        workout={workout}
+        settings={settings}
+        templates={templates}
+        busy={busy}
+        feedback={feedback}
+        canUndo={undo.length > 0}
+        onText={handleText}
+        onUndo={doUndo}
+        onFinish={() => setScreen('review')}
+        onSetCurrent={(key) => mutate((w) => ({ ...w, current: key }))}
+        onAddExercise={(t) =>
+          mutate((w) => {
+            const w2 = addExercise(w, t);
+            return { ...w2, current: w2.exercises[w2.exercises.length - 1].key };
+          })
+        }
+        onEditSet={editSet}
+        onDeleteSet={delSet}
+        onRemoveExercise={(k) => mutate((w) => removeExercise(w, k))}
+        onHome={() => setScreen('home')}
+      />
+    );
+  }
+
+  return (
+    <>
+      {workout && (
+        <button className="resume" onClick={() => setScreen('workout')}>
+          Workout in progress: {workout.title} — tap to resume
+        </button>
+      )}
+      <Home
+        name={user.name}
+        pic={user.pic}
+        routines={routines}
+        routinesError={routinesError}
+        templatesState={templatesState}
+        onEmpty={() => {
+          if (wRef.current && !confirm('Replace the workout in progress with a new one?')) return;
+          startWorkout();
+        }}
+        onRoutine={(r) => {
+          if (wRef.current && !confirm('Replace the workout in progress with a new one?')) return;
+          startWorkout(r);
+        }}
+        onSettings={() => setScreen('settings')}
+        onRetry={() => loadHevyData(true)}
+        firstRun={firstRun}
+        onDismissHelp={() => {
+          setOnboarded();
+          setFirstRun(false);
+        }}
+      />
+    </>
+  );
+}
