@@ -73,7 +73,7 @@ export function WorkoutView(props: {
               <b>{shortTitle(e.title)}</b>
               <small>
                 {e.sets.length}
-                {e.planned_sets ? `/${e.planned_sets}` : ''} sets
+                {e.planned_sets ? `/${e.planned_sets}` : ''} {(e.planned_sets ?? e.sets.length) === 1 ? 'set' : 'sets'}
               </small>
               {e.sets.length === 0 && (
                 <button
@@ -123,12 +123,12 @@ export function WorkoutView(props: {
       </section>
 
       <footer className="controls">
-        <div className="row">
-          <button className="ghost" onClick={props.onUndo} disabled={!props.canUndo || props.busy}>
+        <div className="mic-row">
+          <button className="ghost undo" onClick={props.onUndo} disabled={!props.canUndo || props.busy}>
             ↶ Undo
           </button>
           <MicButton onText={props.onText} busy={props.busy} />
-          <span className="spacer" />
+          <span />
         </div>
         <TextCommand onText={props.onText} busy={props.busy} />
       </footer>

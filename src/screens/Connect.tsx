@@ -34,8 +34,9 @@ export function Connect({ error }: { error: string | null }) {
         Connect Hevy
       </a>
       <p className="hint small">
-        RepEcho only reads your exercises and routines and adds workouts you confirm. No account, no database: your Hevy login stays in an
-        encrypted cookie on this device. Works on any Hevy account.
+        RepEcho sees your Hevy username and picture, reads your exercises and routines, and adds only the workouts you confirm. It never
+        changes or deletes your existing workouts. No account, no database: your Hevy login stays in an encrypted cookie on this device.
+        Works with free and Pro Hevy accounts.
       </p>
       <Credits />
     </main>

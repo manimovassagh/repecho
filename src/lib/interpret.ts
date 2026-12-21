@@ -43,7 +43,7 @@ export async function interpret(
   let needAi = !local.confident;
   const localResolved: Resolved[] = local.actions.map((a) => {
     if (a.exercise_id) return { action: a, exercise: byId.get(a.exercise_id) ?? null, unresolvedName: null };
-    if (!a.exercise_name) return { action: a, exercise: null, unresolvedName: null };
+    if (!a.exercise_name || a.kind === 'unknown') return { action: a, exercise: null, unresolvedName: null };
     const matches = matchExercises(a.exercise_name, all, { preferred });
     const sure = confidentMatch(matches, preferred);
     if (!sure) needAi = true;

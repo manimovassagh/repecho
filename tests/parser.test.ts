@@ -90,3 +90,25 @@ test('ambiguous input is flagged for the LLM', () => {
   assert.equal(parseLocal('no', ctx).confident, false);
   assert.equal(parseLocal('5 10 15 20', ctx).confident, false);
 });
+
+test('a delete/undo word anywhere never logs a set (report bug 3)', () => {
+  for (const t of ['delete', 'remove the last one', 'cancel that', 'delete that set please']) {
+    assert.deepEqual(parseLocal(t, ctx).actions.map((a) => a.kind), ['undo'], t);
+  }
+  // Numbers + a cancel word: the sentence itself is cancelled, nothing is logged or removed.
+  for (const t of ['bench press 20 kg 20 reps delete', '60 kilos 10 reps no wait cancel']) {
+    const r = parseLocal(t, ctx);
+    assert.equal(r.actions[0].kind, 'unknown', t);
+    assert.equal(r.actions[0].exercise_name, 'cancelled', t);
+  }
+});
+
+test('several sets in one utterance are refused, not merged (report bug 2)', () => {
+  const echo = 'bench press 22.5 kg 10 mandon squad 60 kg 8 reps form squad 50 kilograms 10 reps times 3 sets set for';
+  const r = parseLocal(echo, ctx);
+  assert.equal(r.actions[0].kind, 'unknown');
+  assert.equal(r.confident, true, 'no AI guess either');
+  assert.equal(parseLocal('bench 60 kg 10 reps then 70 kg 8 reps', ctx).actions[0].kind, 'unknown');
+  // a single set with both numbers still works
+  assert.equal(parseLocal('bench 60 kg 10 reps', ctx).actions[0].kind, 'add_set');
+});

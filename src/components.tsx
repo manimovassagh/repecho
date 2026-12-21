@@ -3,7 +3,7 @@ import { matchExercises } from '../shared/exerciseMatch';
 import type { ExerciseTemplate, LoggedSet, SetType, Unit } from '../shared/types';
 import { SET_TYPES } from '../shared/types';
 import { LB_TO_KG, describeSet, usesDuration, usesReps, usesWeight } from '../shared/workout';
-import { listen, speechSupported, type Listener } from './lib/speech';
+import { abortListening, listen, speechSupported, type Listener } from './lib/speech';
 
 export function Spinner() {
   return <span className="spinner" aria-hidden="true" />;
@@ -13,24 +13,33 @@ export function Spinner() {
 
 export function MicButton({ onText, busy }: { onText: (t: string) => void; busy: boolean }) {
   const [listening, setListening] = useState(false);
+  const [tapMode, setTapMode] = useState(false);
   const [interim, setInterim] = useState('');
   const [error, setError] = useState<string | null>(null);
   const rec = useRef<Listener | null>(null);
   const downAt = useRef(0);
+  const startedAt = useRef(0);
+  const lastSpeech = useRef(0);
+  const mode = useRef<'hold' | 'tap'>('hold');
   const timer = useRef<number>();
   const supported = speechSupported();
 
   const stop = () => {
     rec.current?.stop();
-    window.clearTimeout(timer.current);
+    window.clearInterval(timer.current);
   };
 
   const start = () => {
     setError(null);
     setInterim('');
     setListening(true);
+    setTapMode(false);
+    mode.current = 'hold';
+    startedAt.current = Date.now();
+    lastSpeech.current = 0;
     rec.current = listen(true, {
       onInterim: setInterim,
+      onActivity: () => (lastSpeech.current = Date.now()),
       onFinal: (t) => onText(t),
       onError: (code) =>
         setError(
@@ -41,13 +50,21 @@ export function MicButton({ onText, busy }: { onText: (t: string) => void; busy:
               : `Mic error (${code}). Try again or type below.`,
         ),
       onEnd: () => {
+        window.clearInterval(timer.current);
         setListening(false);
+        setTapMode(false);
         setInterim('');
         rec.current = null;
       },
     });
-    // Safety net: never leave the mic open.
-    timer.current = window.setTimeout(stop, 20_000);
+    // Tap mode ends by itself after a short pause; nothing stays open for long.
+    timer.current = window.setInterval(() => {
+      const now = Date.now();
+      if (now - startedAt.current > 15_000) return stop();
+      if (mode.current !== 'tap') return;
+      if (lastSpeech.current && now - lastSpeech.current > 1500) return stop();
+      if (!lastSpeech.current && now - startedAt.current > 6000) return stop();
+    }, 250);
   };
 
   useEffect(() => () => rec.current?.abort(), []);
@@ -60,6 +77,16 @@ export function MicButton({ onText, busy }: { onText: (t: string) => void; busy:
       </p>
     );
   }
+
+  const label = listening
+    ? interim
+      ? `“${interim.length > 60 ? '…' + interim.slice(-60) : interim}”`
+      : tapMode
+        ? 'Listening… tap to stop'
+        : 'Listening… release to log'
+    : busy
+      ? 'Working…'
+      : 'Hold to talk · or tap, speak, pause';
 
   return (
     <div className="mic-wrap">
@@ -75,17 +102,28 @@ export function MicButton({ onText, busy }: { onText: (t: string) => void; busy:
           start();
         }}
         onPointerUp={() => {
-          if (listening && Date.now() - downAt.current > 450) stop(); // released after holding
+          if (!listening) return;
+          if (Date.now() - downAt.current > 450) stop(); // released after holding
+          else {
+            mode.current = 'tap';
+            setTapMode(true);
+          }
         }}
         onPointerCancel={() => listening && stop()}
         onContextMenu={(e) => e.preventDefault()}
       >
-        <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true">
-          <path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z" />
-        </svg>
+        {listening ? (
+          <svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true">
+            <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true">
+            <path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z" />
+          </svg>
+        )}
       </button>
       <div className="mic-label" aria-live="polite">
-        {listening ? interim || 'Listening…' : busy ? 'Thinking…' : 'Hold to talk · or tap, speak, tap'}
+        {label}
       </div>
       {error && <div className="err small">{error}</div>}
     </div>
@@ -100,6 +138,7 @@ export function TextCommand({ onText, busy }: { onText: (t: string) => void; bus
       onSubmit={(e) => {
         e.preventDefault();
         const t = v.trim();
+        abortListening(); // typing wins over an open mic
         if (t) onText(t);
         setV('');
       }}
@@ -153,9 +192,14 @@ export function SetEditor(props: {
   onClose?: () => void;
 }) {
   const { set: s, exType, unit } = props;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Keep the editor's buttons clear of the mic area at the bottom.
+    if (props.onClose) box.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [props.onClose]);
   const shown = s.weight_kg == null ? null : unit === 'lb' ? Math.round((s.weight_kg / LB_TO_KG) * 10) / 10 : s.weight_kg;
   return (
-    <div className="seteditor">
+    <div className="seteditor" ref={box}>
       <div className="row">
         {(usesWeight(exType) || s.weight_kg != null) && (
           <NumField

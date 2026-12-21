@@ -121,10 +121,40 @@ function replaceEx(w: Workout, ex: WorkoutExercise): Workout {
   return { ...w, exercises: w.exercises.map((e) => (e.key === ex.key ? ex : e)) };
 }
 
+/** Set number as shown in the list: warm-ups are not counted. */
+export function setNumber(ex: WorkoutExercise, setId: string): number {
+  let n = 0;
+  for (const x of ex.sets) {
+    if (x.type !== 'warmup') n++;
+    if (x.id === setId) return n;
+  }
+  return n;
+}
+
 function summary(ex: WorkoutExercise, s: LoggedSet, unit: 'kg' | 'lb', n = 1): string {
-  const idx = ex.sets.findIndex((x) => x.id === s.id) + 1;
   const what = describeSet(s, unit) || 'set';
-  return `${shortTitle(ex.title)}: ${what}${n > 1 ? ` ×${n} sets` : ''} — set ${idx}`;
+  const where = s.type === 'warmup' ? '' : ` — set ${setNumber(ex, s.id)}`;
+  return `${shortTitle(ex.title)}: ${what}${n > 1 ? ` ×${n} sets` : ''}${where}`;
+}
+
+/** What an undo took back, comparing the state before and after. */
+export function describeUndo(before: Workout, after: Workout, unit: 'kg' | 'lb'): string {
+  const removed: string[] = [];
+  for (const e of before.exercises) {
+    const kept = new Set(after.exercises.find((x) => x.key === e.key)?.sets.map((s) => s.id) ?? []);
+    const gone = e.sets.filter((s) => !kept.has(s.id));
+    if (gone.length) removed.push(`${shortTitle(e.title)} ${describeSet(gone[gone.length - 1], unit)}${gone.length > 1 ? ` ×${gone.length}` : ''}`);
+  }
+  if (removed.length) return `Removed: ${removed.join('; ')}`;
+  for (const e of before.exercises) {
+    const a = after.exercises.find((x) => x.key === e.key);
+    const changed = e.sets.find((s) => {
+      const t = a?.sets.find((x) => x.id === s.id);
+      return t && JSON.stringify({ ...t, transcript: 0 }) !== JSON.stringify({ ...s, transcript: 0 });
+    });
+    if (changed) return `Undid change: ${shortTitle(e.title)} back to ${describeSet(a!.sets.find((x) => x.id === changed.id)!, unit)}`;
+  }
+  return 'Undone';
 }
 
 export function shortTitle(title: string): string {
@@ -238,7 +268,13 @@ export function applyAction(w: Workout, a: Action, ctx: ApplyContext): ApplyResu
     }
 
     default:
-      return fail(`Sorry, I didn't get that`);
+      return fail(
+        a.exercise_name === 'several sets'
+          ? 'I heard several sets at once. Say one set at a time.'
+          : a.exercise_name === 'cancelled'
+            ? 'OK, not logged.'
+          : `Sorry, I didn't get that. Try e.g. "bench 60 kilos 10 reps".`,
+      );
   }
 }
 

@@ -44,7 +44,9 @@ function clean(text: string): string {
   );
 }
 
-const UNDO = /^(undo( that| last( set)?)?|scratch that|delete (that|the last|last)( set| one)?|remove (that|the last|last)( set| one)?|cancel( that| last)?|take that back|oops)$/;
+const UNDO = /^(undo( that| last( set)?)?|scratch that|delete (that|the last|last)( set| one| 1)?|remove (that|the last|last)( set| one| 1)?|cancel( that| last)?|take that back|oops)$/;
+/** A delete/undo word anywhere means: don't log anything new ("bench 20 kg 20 reps delete"). */
+const UNDO_ANYWHERE = /\b(undo|delete|deleted|remove|scratch that|cancel|cancel that|take that back|never ?mind|wrong one)\b/;
 const FINISH = /^(finish(ed)?|i'?m done|im done|done|end|stop|that'?s it)( (the |my )?(workout|session|training))?( for today)?$|^(finish|end|save) (the |my )?(workout|session)$|^(workout|session) (done|finished|over)$/;
 const REPEAT = /^(?:same(?: (?:again|one|thing|weight|as (?:before|last(?: time| set)?)|set))*|repeat(?: (?:that|it|last(?: set)?|the last(?: set)?))?|again|1 more(?: set)?|another(?: (?:1|set))?|(?:do it|log it|that) again)(?: (?<n>\d+|twice)(?: more)?(?: times| sets)?)?$/;
 const NEXT = /^(next( exercise| one)?|move on|moving on|go to (the )?next( exercise)?)$/;
@@ -142,6 +144,16 @@ export function parseLocal(text: string, ctx: LocalParseContext): LocalParseResu
   const s = clean(text);
   if (!s) return { actions: [], confident: true };
   if (UNDO.test(s)) return { actions: [{ kind: 'undo' }], confident: true };
+  if (UNDO_ANYWHERE.test(s)) {
+    // "bench 20 kg 20 reps delete": the user is cancelling what they just said. Log nothing.
+    if (/\d/.test(s)) return { actions: [{ kind: 'unknown', exercise_name: 'cancelled' }], confident: true };
+    return { actions: [{ kind: 'undo' }], confident: true };
+  }
+  // Several weights or rep counts = several sets in one breath (or the mic heard the
+  // app's own voice). Never guess: ask for one set at a time.
+  const weights = s.match(new RegExp(`\\b\\d+(?:\\.\\d+)?\\s*(?:${KG}|${LB})\\b`, 'g')) ?? [];
+  const repsSaid = s.match(/\b\d+\s*(?:reps?|repetitions?)\b/g) ?? [];
+  if (weights.length > 1 || repsSaid.length > 1) return { actions: [{ kind: 'unknown', exercise_name: 'several sets' }], confident: true };
   if (FINISH.test(s)) return { actions: [{ kind: 'finish' }], confident: true };
   if (NEXT.test(s)) return { actions: [{ kind: 'next_exercise' }], confident: true };
 

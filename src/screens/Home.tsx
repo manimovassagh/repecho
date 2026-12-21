@@ -32,7 +32,7 @@ export function Home(props: {
           <ol>
             <li>Start an empty workout or one of your Hevy routines.</li>
             <li>
-              After each set, <b>hold the mic</b> (or tap, speak, tap) and say it. Examples:
+              After each set, <b>hold the mic</b> and say it (or tap it once and speak; it stops after a short pause). Examples:
               <ul className="examples">
                 {EXAMPLES.slice(0, 6).map((e) => (
                   <li key={e}>“{e}”</li>

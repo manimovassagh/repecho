@@ -81,7 +81,7 @@ export function Review(props: {
           <article key={e.key} className="exercise review-ex">
             <div className="ex-head">
               <b>{e.title}</b>
-              <small>{e.sets.length} sets</small>
+              <small>{e.sets.length} {e.sets.length === 1 ? 'set' : 'sets'}</small>
             </div>
             {e.sets.map((s) => (
               <SetEditor

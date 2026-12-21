@@ -103,3 +103,18 @@ test('payload shape', () => {
   assert.deepEqual(payloadProblems(w), []);
   assert.deepEqual(payloadProblems(newWorkout('x')), ['No sets logged yet.']);
 });
+
+test('feedback numbering skips warm-ups like the list does, and undo says what it removed', async () => {
+  const { describeUndo } = await import('../shared/workout.js');
+  const { w, results } = run([
+    [{ kind: 'add_set', weight: 40, unit: 'kg', reps: 10, set_type: 'warmup' }, bench],
+    [{ kind: 'add_set', weight: 60, unit: 'kg', reps: 10 }, bench],
+  ]);
+  assert.equal(results[0].message, 'Bench Press: 40 kg, 10 reps, warm-up');
+  assert.equal(results[1].message, 'Bench Press: 60 kg, 10 reps — set 1');
+  const before = w;
+  const r = applyAction(before, { kind: 'repeat_last', count: 2 }, { settings: S, transcript: '', exercise: null });
+  assert.equal(describeUndo(r.workout, before, 'kg'), 'Removed: Bench Press 60 kg, 10 reps ×2');
+  const e = applyAction(before, { kind: 'edit_last', reps: 8 }, { settings: S, transcript: '', exercise: null });
+  assert.equal(describeUndo(e.workout, before, 'kg'), 'Undid change: Bench Press back to 60 kg, 10 reps');
+});

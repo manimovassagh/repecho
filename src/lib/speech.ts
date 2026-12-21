@@ -7,6 +7,16 @@ export function speechSupported(): boolean {
   return typeof window !== 'undefined' && Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 }
 
+let listening = false;
+let active: { abort(): void } | null = null;
+
+/** Close the mic without logging what it heard (e.g. when the user types instead). */
+export function abortListening() {
+  active?.abort();
+}
+/** True while the mic is open (used to stay quiet so we don't record ourselves). */
+export const isListening = () => listening;
+
 export interface Listener {
   stop(): void;
   abort(): void;
@@ -17,6 +27,8 @@ export interface ListenHandlers {
   onFinal(text: string): void;
   onError(code: string): void;
   onEnd(): void;
+  /** Called whenever new speech arrives (for silence detection). */
+  onActivity?(): void;
 }
 
 /**
@@ -24,6 +36,12 @@ export interface ListenHandlers {
  * otherwise recognition ends by itself after a pause (tap mode).
  */
 export function listen(continuous: boolean, h: ListenHandlers): Listener {
+  // Stop any spoken confirmation first, or the mic would record it.
+  try {
+    speechSynthesis?.cancel();
+  } catch {
+    /* ignore */
+  }
   const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
   const rec: Rec = new Ctor();
   rec.lang = 'en-US';
@@ -40,6 +58,7 @@ export function listen(continuous: boolean, h: ListenHandlers): Listener {
     if (text) h.onFinal(text);
   };
   rec.onresult = (e: any) => {
+    h.onActivity?.();
     interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
@@ -52,24 +71,30 @@ export function listen(continuous: boolean, h: ListenHandlers): Listener {
     if (e.error !== 'no-speech' && e.error !== 'aborted') h.onError(e.error);
   };
   rec.onend = () => {
+    listening = false;
     deliver();
     h.onEnd();
   };
   try {
     rec.start();
+    listening = true;
   } catch {
+    listening = false;
     h.onError('start-failed');
     h.onEnd();
   }
-  return {
+  const handle = {
     stop: () => {
       try { rec.stop(); } catch { /* already stopped */ }
     },
     abort: () => {
       delivered = true;
+      listening = false;
       try { rec.abort(); } catch { /* already stopped */ }
     },
   };
+  active = handle;
+  return handle;
 }
 
 let voice: SpeechSynthesisVoice | null = null;

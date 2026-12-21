@@ -47,7 +47,9 @@ Rules:
 - "100 for 5", "100 by 5", "100 x 5" = weight 100, reps 5. "3 sets of 10" = count 3, reps 10.
 - A bare number after "no"/"actually" changes whichever of weight or reps it is closest to in the last set.
 - set_type: "warm up" = warmup, "drop set" = dropset, "to failure" = failure, otherwise null.
-- Several actions in one sentence are allowed, in order. Never invent numbers that were not said.`;
+- If the sentence contains "delete", "remove", "undo", "cancel" or "scratch that", return a single undo and nothing else.
+- If it describes several different sets with different numbers (or sounds like a recording of the app reading sets back), return unknown.
+- Never invent numbers that were not said.`;
 
 export async function llmParse(req: ParseRequest): Promise<Action[]> {
   const ctx = {

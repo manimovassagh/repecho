@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExerciseTemplate, LogEntry, LoggedSet, Settings, Workout } from '../shared/types';
-import { addExercise, applyAction, deleteSet, newWorkout, removeExercise, updateSet } from '../shared/workout';
+import { addExercise, applyAction, deleteSet, describeUndo, newWorkout, removeExercise, updateSet } from '../shared/workout';
 import { Spinner } from './components';
 import { ApiError, getMe, logout, type Me } from './lib/api';
 import { getRoutines, getTemplates, type Routine } from './lib/hevyData';
 import { interpret } from './lib/interpret';
-import { buzz, say } from './lib/speech';
+import { buzz, isListening, say } from './lib/speech';
 import {
   cacheClear,
   isOnboarded,
@@ -105,10 +105,19 @@ export default function App() {
   const notify = (text: string, ok: boolean, heard?: string) => {
     setFeedback({ text, ok, heard });
     buzz(ok);
-    if (settings.voiceFeedback) say(text);
+    // Never talk while the mic is open: it would hear and log our own voice.
+    if (settings.voiceFeedback && !isListening()) say(text);
   };
 
-  const handleText = async (text: string) => {
+  // Utterances are handled strictly one after another, so a voice result and a
+  // typed line can never overwrite each other's changes.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const handleText = (text: string) => {
+    queue.current = queue.current.then(() => processText(text)).catch(() => undefined);
+    return queue.current;
+  };
+
+  const processText = async (text: string) => {
     const w0 = wRef.current;
     if (!w0) return;
     setBusy(true);
@@ -122,9 +131,10 @@ export default function App() {
       for (const it of items) {
         if (it.action.kind === 'undo') {
           if (stack.length) {
-            w = stack[stack.length - 1];
+            const prev = stack[stack.length - 1];
+            msgs.push(describeUndo(w, prev, settings.unit));
+            w = prev;
             stack = stack.slice(0, -1);
-            msgs.push('Undone');
           } else {
             msgs.push('Nothing to undo');
             ok = false;
@@ -150,10 +160,14 @@ export default function App() {
   };
 
   const doUndo = () => {
-    const stack = undoRef.current;
-    if (!stack.length) return;
-    commit(stack[stack.length - 1], stack.slice(0, -1));
-    notify('Undone', true);
+    queue.current = queue.current.then(() => {
+      const stack = undoRef.current;
+      const cur = wRef.current;
+      if (!stack.length || !cur) return;
+      const prev = stack[stack.length - 1];
+      commit(prev, stack.slice(0, -1));
+      notify(describeUndo(cur, prev, settings.unit), true);
+    });
   };
 
   const mutate = (fn: (w: Workout) => Workout) => {
