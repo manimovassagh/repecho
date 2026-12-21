@@ -38,8 +38,8 @@ Things you can say:
 
 - **Speech → text**: the browser's Web Speech API (push-to-talk). Keyboard dictation works as a fallback.
 - **Text → actions**: a fast local rule parser handles the common phrasings instantly and offline.
-  Only unclear sentences go to `/api/parse`, which asks Claude (Haiku) for structured JSON actions,
-  restricted to exercises from the user's own Hevy library.
+  Only unclear sentences go to `/api/parse`, which (optionally) asks a small model on the free
+  GitHub Models API for JSON actions, restricted to exercises from the user's own Hevy library.
 - **Exercise matching**: fuzzy matching against the user's Hevy exercise templates (incl. custom ones),
   preferring exercises from the active routine; handles shorthand (DB, RDL, OHP) and misheard words.
 - **Workout state** lives in `localStorage` until saved, so a dropped connection never loses a set.
@@ -52,7 +52,7 @@ Things you can say:
 ```
 src/        React UI (screens, speech, API client, interpretation pipeline)
 shared/     parser, exercise matcher, workout logic, Hevy payload (used by UI, API and tests)
-api/        Vercel functions: auth/{login,callback,logout}, me, hevy (proxy), parse (Claude)
+api/        Vercel functions: auth/{login,callback,logout}, me, hevy (proxy), parse (AI fallback)
 tests/      unit tests (node:test)
 ```
 
@@ -66,13 +66,28 @@ npm test
 npm run build
 ```
 
-Environment variables (Vercel project settings → Environment Variables):
-`HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET`, `SESSION_SECRET` (32+ random chars), `ANTHROPIC_API_KEY` (optional).
-The OAuth redirect URI `https://<domain>/api/auth/callback` must be registered in the
+## Deploy
+
+Pushing to `main` runs `.github/workflows/deploy.yml`: tests → build → copies the repository
+secrets into the Vercel project's production environment → `vercel deploy --prod` → smoke test.
+Nothing is configured by hand in Vercel.
+
+Repository secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Required | What |
+| --- | --- | --- |
+| `VERCEL_TOKEN` | yes | Vercel access token (vercel.com/account/tokens), scope: the `manimovassagh's projects` team |
+| `HEVY_CLIENT_ID` | yes | Hevy OAuth client id |
+| `HEVY_CLIENT_SECRET` | yes | Hevy OAuth client secret (also used to derive the cookie key) |
+| `SESSION_SECRET` | no | own cookie encryption key instead of the derived one |
+| `GH_MODELS_TOKEN` | no | GitHub fine-grained token with *Models: read*; enables the AI fallback |
+
+Repository variables: `APP_URL`, `HEVY_REDIRECT_URI` (optional overrides).
+The OAuth redirect URI `https://repecho.vercel.app/api/auth/callback` is registered in the
 [Hevy developer portal](https://developers.hevy.com/apps).
 
 ## Privacy
 
 RepEcho reads your exercise templates and routines and creates workouts you confirm. It stores nothing on
-a server. Sentences the local rules can't understand are sent to Anthropic's API to be interpreted.
+a server. If the AI fallback is enabled, sentences the local rules can't understand are sent to GitHub Models to be interpreted.
 Hevy data is never sold or used to train models.

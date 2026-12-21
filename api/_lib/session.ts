@@ -18,10 +18,17 @@ const COOKIE = 'ss';
 const CHUNK = 3000; // stay well under the 4 KB per-cookie limit
 const MAX_CHUNKS = 6;
 
+/**
+ * Cookie encryption key. SESSION_SECRET if set, otherwise derived from the Hevy
+ * client secret (already a server-only secret), so no extra secret is needed.
+ * Rotating either one signs everybody out, which is fine.
+ */
 function key(): Buffer {
-  const secret = process.env.SESSION_SECRET;
-  if (!secret || secret.length < 16) throw new Error('SESSION_SECRET missing or too short');
-  return createHash('sha256').update(secret).digest();
+  const own = process.env.SESSION_SECRET;
+  if (own && own.length >= 16) return createHash('sha256').update(own).digest();
+  const client = process.env.HEVY_CLIENT_SECRET;
+  if (!client) throw new Error('HEVY_CLIENT_SECRET is not set');
+  return createHash('sha256').update(`repecho-session-v1|${client}`).digest();
 }
 
 export function encrypt(obj: unknown): string {

@@ -56,8 +56,8 @@ export function SettingsView(props: {
       </div>
       <p className="hint small">
         Privacy: RepEcho has no database. Speech is turned into text by your browser's own speech service (Google in Chrome, Apple in Safari). Your Hevy login is kept in an encrypted cookie; your current workout is stored on this device until
-        you save it. Spoken text that the built-in rules can't understand is sent to Anthropic's Claude API to be interpreted, and is not
-        stored by RepEcho. Your Hevy data is never sold or used to train models.
+        you save it. If enabled, sentences the built-in rules can't understand are sent to GitHub Models (an AI service) to be
+        interpreted; RepEcho stores none of it. Your Hevy data is never sold or used to train models.
       </p>
       <Credits />
     </main>

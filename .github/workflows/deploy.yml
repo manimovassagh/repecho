@@ -1,0 +1,98 @@
+name: Test & deploy
+
+# Every push to main: run the tests, copy the repository secrets into the Vercel
+# project's environment, then deploy to production. Secrets live only in GitHub.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_SCOPE: manimovassaghs-projects
+      VERCEL_PROJECT: repecho
+      VERCEL_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check required secrets
+        env:
+          HEVY_CLIENT_ID: ${{ secrets.HEVY_CLIENT_ID }}
+          HEVY_CLIENT_SECRET: ${{ secrets.HEVY_CLIENT_SECRET }}
+        run: |
+          missing=0
+          for name in VERCEL_TOKEN HEVY_CLIENT_ID HEVY_CLIENT_SECRET; do
+            if [ -z "${!name}" ]; then echo "::error::Repository secret $name is not set"; missing=1; fi
+          done
+          exit $missing
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Link Vercel project
+        run: vercel link --yes --project "$VERCEL_PROJECT" --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN"
+
+      - name: Sync environment variables from GitHub secrets
+        env:
+          HEVY_CLIENT_ID: ${{ secrets.HEVY_CLIENT_ID }}
+          HEVY_CLIENT_SECRET: ${{ secrets.HEVY_CLIENT_SECRET }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          GITHUB_MODELS_TOKEN: ${{ secrets.GH_MODELS_TOKEN }}
+          APP_URL: ${{ vars.APP_URL }}
+          HEVY_REDIRECT_URI: ${{ vars.HEVY_REDIRECT_URI }}
+        run: |
+          # Replace each variable in the production environment; unset ones are removed.
+          for name in HEVY_CLIENT_ID HEVY_CLIENT_SECRET SESSION_SECRET GITHUB_MODELS_TOKEN APP_URL HEVY_REDIRECT_URI; do
+            vercel env rm "$name" production --yes --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN" > /dev/null 2>&1 || true
+            if [ -n "${!name}" ]; then
+              printf '%s' "${!name}" | vercel env add "$name" production --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN" > /dev/null
+              echo "set $name"
+            else
+              echo "skip $name (not configured)"
+            fi
+          done
+
+      - name: Deploy to production
+        run: |
+          url=$(vercel deploy --prod --yes --scope "$VERCEL_SCOPE" --token "$VERCEL_TOKEN")
+          echo "Deployed: $url"
+          echo "### Deployed to production: https://repecho.vercel.app ($url)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke test
+        run: |
+          sleep 5
+          curl -fsS https://repecho.vercel.app/ | grep -q '<div id="root">'
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://repecho.vercel.app/api/me)
+          echo "/api/me -> $code"
+          [ "$code" = "200" ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://repecho.vercel.app/api/auth/login)
+          echo "/api/auth/login -> $code"
+          [ "$code" = "302" ]

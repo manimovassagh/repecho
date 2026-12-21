@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { json, methodNotAllowed, sameOrigin } from './_lib/http.js';
-import { llmParse } from './_lib/llm.js';
+import { aiAvailable, llmParse } from './_lib/llm.js';
 import { allow } from './_lib/ratelimit.js';
 import { readSession } from './_lib/session.js';
 
@@ -19,11 +19,12 @@ const Body = z.object({
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return methodNotAllowed(res, 'POST');
   if (!sameOrigin(req)) return json(res, 403, { error: 'bad_origin' });
-  // Only connected Hevy users can spend AI credits. No token refresh needed here.
+  // Only connected Hevy users can use the AI quota. No token refresh needed here.
   const s = readSession(req);
   if (!s) return json(res, 401, { error: 'not_connected' });
-  if (!process.env.ANTHROPIC_API_KEY) return json(res, 503, { error: 'ai_not_configured' });
-  if (!allow(`parse:${s.uid}`, 30, 60_000) || !allow(`parse-day:${s.uid}`, 1500, 86_400_000)) {
+  if (!aiAvailable()) return json(res, 503, { error: 'ai_not_configured' });
+  // GitHub Models' free tier is small and shared by all users: keep each user modest.
+  if (!allow(`parse:${s.uid}`, 10, 60_000) || !allow(`parse-day:${s.uid}`, 150, 86_400_000)) {
     return json(res, 429, { error: 'slow_down' });
   }
   const body = Body.safeParse(req.body);

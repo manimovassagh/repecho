@@ -1,6 +1,6 @@
 // Best-effort, per-instance rate limiter (no database). Serverless instances are
 // reused for a while, so this stops bursts and runaway loops from one user; the
-// Anthropic spend cap on the key is the hard limit.
+// provider's own quota is the hard limit.
 
 const buckets = new Map<string, { count: number; reset: number }>();
 
