@@ -12,7 +12,7 @@ export function Spinner() {
 
 /* ---------- Mic: hold to talk, or tap to start and tap to stop ---------- */
 
-export function MicButton({ onText, busy }: { onText: (t: string) => void; busy: boolean }) {
+export function MicButton({ onText, busy }: { onText: (t: string, alternatives?: string[]) => void; busy: boolean }) {
   const [listening, setListening] = useState(false);
   const [tapMode, setTapMode] = useState(false);
   const [interim, setInterim] = useState('');
@@ -41,7 +41,7 @@ export function MicButton({ onText, busy }: { onText: (t: string) => void; busy:
     rec.current = listen(true, {
       onInterim: setInterim,
       onActivity: () => (lastSpeech.current = Date.now()),
-      onFinal: (t) => onText(t),
+      onFinal: (t, alts) => onText(t, alts),
       onError: (code) =>
         setError(
           code === 'not-allowed' || code === 'service-not-allowed'
@@ -283,10 +283,19 @@ export function PendingLine({ set, index, unit, next, onClick }: { set: LoggedSe
       <span className={`badge t-${set.type}`}>{badge}</span>
       <span className="val">
         {weight}
-        {weight && set.reps != null && <em>×</em>}
-        {set.reps != null && `${set.reps}`}
-        {set.duration_seconds != null && `${weight || set.reps != null ? ' · ' : ''}${formatDuration(set.duration_seconds)}`}
-        {!weight && set.reps == null && set.duration_seconds == null && 'planned'}
+        
+        {(() => {
+          const reps = set.reps ?? (set.rep_min != null && set.rep_max != null && set.rep_min !== set.rep_max ? `${set.rep_min}–${set.rep_max}` : set.rep_min ?? set.rep_max);
+          return (
+            <>
+              {weight && reps != null && <em>×</em>}
+              {reps != null && `${reps}`}
+              {!weight && reps != null && ' reps'}
+              {set.duration_seconds != null && `${weight || reps != null ? ' · ' : ''}${formatDuration(set.duration_seconds)}`}
+              {!weight && reps == null && set.duration_seconds == null && 'planned'}
+            </>
+          );
+        })()}
       </span>
       <span className="tick">{next ? <span className="say">say “done”</span> : null}<span className="circle"><Icon name="check" size={16} /></span></span>
     </button>

@@ -16,7 +16,8 @@ export function newWorkout(title: string, routineId: string | null = null, now =
 }
 
 /** A set planned in a routine (target values); becomes a pending row. */
-export type PlannedSet = Pick<LoggedSet, 'type' | 'weight_kg' | 'reps' | 'duration_seconds' | 'distance_meters'>;
+export type PlannedSet = Pick<LoggedSet, 'type' | 'weight_kg' | 'reps' | 'duration_seconds' | 'distance_meters'> &
+  Partial<Pick<LoggedSet, 'rep_min' | 'rep_max'>>;
 
 export function addExercise(w: Workout, t: ExerciseTemplate, plan?: number | PlannedSet[], superset: number | null = null): Workout {
   const sets: LoggedSet[] = Array.isArray(plan)
@@ -138,25 +139,41 @@ export function planSummary(ex: WorkoutExercise, unit: 'kg' | 'lb'): string {
   const p = work[0] ?? left[0];
   const n = work.length || left.length;
   const bits: string[] = [];
-  if (p.reps != null) bits.push(`${n} × ${p.reps}`);
+  const reps = p.reps ?? (p.rep_min != null && p.rep_max != null && p.rep_min !== p.rep_max ? `${p.rep_min}–${p.rep_max}` : p.rep_min ?? p.rep_max);
+  if (reps != null) bits.push(`${n} × ${reps}`);
   else if (p.duration_seconds != null) bits.push(`${n} × ${formatDuration(p.duration_seconds)}`);
   else bits.push(`${n} set${n === 1 ? '' : 's'}`);
   if (p.weight_kg) bits.push(`at ${formatWeight(p.weight_kg, unit)}`);
   return (warm && work.length ? `${warm} warm-up + ` : '') + bits.join(' ');
 }
 
-/** After finishing an exercise's plan, move on to the next exercise with planned sets. */
-function advanceIfComplete(w: Workout, exKey: string, unit: 'kg' | 'lb'): { workout: Workout; note: string } {
+/**
+ * Where to go after a set: in a superset, alternate to the next exercise of the group that still
+ * has planned sets (A1 → B1 → A2 → B2); otherwise stay until the exercise is done, then move on.
+ */
+function advanceAfter(w: Workout, exKey: string, unit: 'kg' | 'lb'): { workout: Workout; note: string } {
   const ex = findEx(w, exKey);
-  if (!ex || pendingSets(ex).length) return { workout: w, note: '' };
+  if (!ex) return { workout: w, note: '' };
   const i = w.exercises.findIndex((e) => e.key === exKey);
-  const next = [...w.exercises.slice(i + 1), ...w.exercises.slice(0, i)].find((e) => pendingSets(e).length);
+  let next: WorkoutExercise | undefined;
+  let superset = false;
+  if (ex.superset_id != null) {
+    const ring = [...w.exercises.slice(i + 1), ...w.exercises.slice(0, i + 1)].filter((e) => e.superset_id === ex.superset_id);
+    next = ring.find((e) => pendingSets(e).length);
+    superset = Boolean(next && next.key !== ex.key);
+  }
+  if (!next) {
+    if (pendingSets(ex).length) return { workout: w, note: '' };
+    next = [...w.exercises.slice(i + 1), ...w.exercises.slice(0, i)].find((e) => pendingSets(e).length);
+  }
   if (!next) {
     const anyPlanned = w.exercises.some((e) => e.planned_sets);
     return { workout: w, note: anyPlanned ? '. Plan complete! Say "I\'m done" to finish' : '' };
   }
+  if (next.key === ex.key) return { workout: w, note: '' };
   const plan = planSummary(next, unit);
-  return { workout: { ...w, current: next.key }, note: `. Next: ${shortTitle(next.title)}${plan ? `, ${plan}` : ''}` };
+  const label = superset ? 'Superset, next' : 'Next';
+  return { workout: { ...w, current: next.key }, note: `. ${label}: ${shortTitle(next.title)}${plan && !superset ? `, ${plan}` : ''}` };
 }
 
 interface SetValues {
@@ -168,10 +185,20 @@ interface SetValues {
   rpe?: number | null;
 }
 
+const saidStrength = (v: SetValues) => v.weight_kg != null || v.reps != null;
+
 /** Tick the next `n` planned sets of an exercise, using what was said and the plan for the rest. */
-function completePlanned(w: Workout, ex: WorkoutExercise, vals: SetValues, transcript: string, unit: 'kg' | 'lb', n = 1): ApplyResult {
+function completePlanned(w: Workout, ex: WorkoutExercise, vals: SetValues, transcript: string, settings: Settings, n = 1): ApplyResult {
+  const unit = settings.unit;
   const fail = (message: string): ApplyResult => ({ workout: w, message, ok: false, changed: false });
   const type = ex.ex_type;
+  // Weight/reps said while a timed/cardio exercise is current ("77 kilos 10 reps" during the
+  // treadmill): it belongs to the next strength exercise of the plan, never to the treadmill.
+  if (saidStrength(vals) && !usesReps(type) && !usesWeight(type)) {
+    const target = w.exercises.find((e) => e.key !== ex.key && pendingSets(e).length && (usesReps(e.ex_type) || usesWeight(e.ex_type)));
+    if (!target) return fail(`${shortTitle(ex.title)} is timed. Say the exercise name with the set, e.g. "bench press 60 kilos 10 reps".`);
+    return completePlanned({ ...w, current: target.key }, target, vals, transcript, settings, n);
+  }
   let sets = ex.sets;
   let lastId = '';
   let done = 0;
@@ -179,20 +206,21 @@ function completePlanned(w: Workout, ex: WorkoutExercise, vals: SetValues, trans
     const p = sets.find((s) => s.pending);
     if (!p) break;
     const prev = [...sets].reverse().find(isDone);
+    const range = settings.rangeReps === 'max' ? p.rep_max ?? p.rep_min : p.rep_min ?? p.rep_max;
     const weight = vals.weight_kg ?? p.weight_kg ?? prev?.weight_kg ?? null;
-    const reps = vals.reps ?? p.reps ?? prev?.reps ?? null;
+    const reps = vals.reps ?? p.reps ?? range ?? prev?.reps ?? null;
     const duration = vals.duration_seconds ?? p.duration_seconds ?? prev?.duration_seconds ?? null;
     if (usesReps(type) && reps == null) return fail(`How many reps? Say e.g. "done, 10 reps".`);
-    if (type === 'weight_reps' && weight == null) return fail(`What weight? Say e.g. "done, 60 kilos".`);
+    if (type === 'weight_reps' && weight == null) return fail(`What weight for ${shortTitle(ex.title)}? Say e.g. "done, 60 kilos".`);
     if (usesDuration(type) && duration == null) return fail(`How long? Say e.g. "${shortTitle(ex.title).toLowerCase()} 20 minutes".`);
     const filled: LoggedSet = {
       ...p,
       pending: false,
       type: vals.type ?? p.type,
-      weight_kg: usesWeight(type) || weight != null ? weight : null,
-      reps,
-      duration_seconds: duration,
-      distance_meters: vals.distance_meters ?? p.distance_meters ?? null,
+      weight_kg: usesWeight(type) ? weight : null,
+      reps: usesReps(type) ? reps : null,
+      duration_seconds: usesDuration(type) ? duration : null,
+      distance_meters: usesDistance(type) ? vals.distance_meters ?? p.distance_meters ?? null : null,
       rpe: vals.rpe ?? p.rpe ?? null,
       transcript,
     };
@@ -204,7 +232,7 @@ function completePlanned(w: Workout, ex: WorkoutExercise, vals: SetValues, trans
   const ex2 = { ...ex, sets };
   const filled = sets.find((s) => s.id === lastId)!;
   const w2 = { ...replaceEx(w, ex2), current: ex.key, last_set: { ex: ex.key, set: lastId } };
-  const { workout, note } = advanceIfComplete(w2, ex.key, unit);
+  const { workout, note } = advanceAfter(w2, ex.key, unit);
   return { workout, message: summary(ex2, filled, unit, done) + note, ok: true, changed: true };
 }
 
@@ -215,7 +243,7 @@ export function completeSetById(w: Workout, exKey: string, setId: string, settin
   if (!ex || !p) return { workout: w, message: '', ok: false, changed: false };
   // Move the tapped set to the front of the queue, then complete it.
   const reordered = { ...ex, sets: [...ex.sets.filter((s) => !s.pending), p, ...ex.sets.filter((s) => s.pending && s.id !== setId)] };
-  return completePlanned(replaceEx(w, reordered), reordered, {}, 'tapped', settings.unit);
+  return completePlanned(replaceEx(w, reordered), reordered, {}, 'tapped', settings);
 }
 
 function replaceEx(w: Workout, ex: WorkoutExercise): Workout {
@@ -307,7 +335,7 @@ export function applyAction(w: Workout, a: Action, ctx: ApplyContext): ApplyResu
         const vals: SetValues = lastHere
           ? { weight_kg: lastHere.weight_kg, reps: lastHere.reps, duration_seconds: lastHere.duration_seconds, distance_meters: lastHere.distance_meters, type: lastHere.type === 'warmup' ? 'normal' : lastHere.type, rpe: lastHere.rpe }
           : {};
-        return completePlanned(w, cur, vals, ctx.transcript, unit, Math.max(1, Math.min(a.count ?? 1, 10)));
+        return completePlanned(w, cur, vals, ctx.transcript, ctx.settings, Math.max(1, Math.min(a.count ?? 1, 10)));
       }
       const ex = findEx(w, w.last_set?.ex ?? null) ?? cur;
       const last = ex && (ex.sets.find((s) => s.id === w.last_set?.set && !s.pending) ?? lastSetOf(ex));
@@ -345,7 +373,7 @@ export function applyAction(w: Workout, a: Action, ctx: ApplyContext): ApplyResu
         const drop = new Set((a.kind === 'skip_set' ? left.slice(0, 1) : left).map((s) => s.id));
         const ex2 = { ...ex, sets: ex.sets.filter((s) => !drop.has(s.id)) };
         const base = { ...replaceEx(w2, ex2), current: ex.key };
-        const { workout, note } = advanceIfComplete(base, ex.key, unit);
+        const { workout, note } = advanceAfter(base, ex.key, unit);
         const what = a.kind === 'skip_set' ? `Skipped a set of ${shortTitle(ex.title)}` : `Skipped ${shortTitle(ex.title)}`;
         return { workout, message: what + note, ok: true, changed: true };
       }
@@ -365,7 +393,7 @@ export function applyAction(w: Workout, a: Action, ctx: ApplyContext): ApplyResu
         return fail(`Nothing planned for ${shortTitle(ex.title)}. Say the set, e.g. "60 kilos 10 reps".`);
       }
       const n = a.kind === 'complete_exercise' ? left.length : Math.max(1, Math.min(a.count ?? 1, left.length));
-      return completePlanned(w2, ex, vals, ctx.transcript, unit, n);
+      return completePlanned(w2, ex, vals, ctx.transcript, ctx.settings, n);
     }
 
     case 'edit_last': {
@@ -406,7 +434,7 @@ export function applyAction(w: Workout, a: Action, ctx: ApplyContext): ApplyResu
             rpe: clampRpe(a.rpe),
           },
           ctx.transcript,
-          unit,
+          ctx.settings,
           Math.max(1, Math.min(a.count ?? 1, 10)),
         );
       }

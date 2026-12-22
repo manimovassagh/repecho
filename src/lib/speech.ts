@@ -24,7 +24,8 @@ export interface Listener {
 
 export interface ListenHandlers {
   onInterim(text: string): void;
-  onFinal(text: string): void;
+  /** Best transcript plus the recognizer's other guesses (best first). */
+  onFinal(text: string, alternatives: string[]): void;
   onError(code: string): void;
   onEnd(): void;
   /** Called whenever new speech arrives (for silence detection). */
@@ -47,25 +48,37 @@ export function listen(continuous: boolean, h: ListenHandlers): Listener {
   rec.lang = 'en-US';
   rec.interimResults = true;
   rec.continuous = continuous;
-  rec.maxAlternatives = 1;
-  let finalText = '';
+  rec.maxAlternatives = 5;
+  // Final results, each with its alternatives (best first).
+  const finals: string[][] = [];
   let interim = '';
   let delivered = false;
   const deliver = () => {
     if (delivered) return;
     delivered = true;
-    const text = (finalText + ' ' + (finalText ? '' : interim)).trim();
-    if (text) h.onFinal(text);
+    const best = finals.map((alts) => alts[0]).join(' ').trim() || interim.trim();
+    if (!best) return;
+    // Variants: swap in the alternatives of the last final result (where misheard words usually are).
+    const alts = [best];
+    const last = finals[finals.length - 1];
+    if (last) {
+      const head = finals.slice(0, -1).map((a) => a[0]).join(' ');
+      for (const alt of last.slice(1)) alts.push(`${head} ${alt}`.trim());
+    }
+    h.onFinal(best, [...new Set(alts)]);
   };
   rec.onresult = (e: any) => {
     h.onActivity?.();
     interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
-      if (r.isFinal) finalText += ' ' + r[0].transcript;
-      else interim += r[0].transcript;
+      if (r.isFinal) {
+        const alts: string[] = [];
+        for (let k = 0; k < r.length; k++) if (r[k]?.transcript) alts.push(String(r[k].transcript).trim());
+        finals[i] = alts.length ? alts : [''];
+      } else interim += r[0].transcript;
     }
-    h.onInterim((finalText + ' ' + interim).trim());
+    h.onInterim((finals.map((a) => a[0]).join(' ') + ' ' + interim).trim());
   };
   rec.onerror = (e: any) => {
     if (e.error !== 'no-speech' && e.error !== 'aborted') h.onError(e.error);

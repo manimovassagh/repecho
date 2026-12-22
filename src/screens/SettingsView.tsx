@@ -40,6 +40,19 @@ export function SettingsView(props: {
             ))}
           </div>
         </div>
+        <div className="row-item">
+          <span className="row-text">
+            <span>“Done” in a rep range</span>
+            <small>Routine says 10–15, you just say “done”</small>
+          </span>
+          <div className="seg" role="radiogroup" aria-label="Reps for done in a range">
+            {(['min', 'max'] as const).map((v) => (
+              <button key={v} role="radio" aria-checked={s.rangeReps === v} className={s.rangeReps === v ? 'sel' : ''} onClick={() => set({ rangeReps: v })}>
+                {v === 'min' ? 'Lowest' : 'Highest'}
+              </button>
+            ))}
+          </div>
+        </div>
         <Switch
           label="Dumbbell weight = both dumbbells"
           hint='Say one dumbbell ("20 kilos"), log the total (40 kg)'

@@ -346,3 +346,6 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); box-sh
 .topbar.sticky .icon-btn { width: 40px; height: 40px; }
 .notice.info { background: var(--accent-soft); color: #cfe0ff; border: 1px solid rgba(75, 141, 255, 0.25); }
 .notice.info > svg { color: var(--accent); }
+.quick-rpe { display: flex; align-items: center; gap: 6px; margin-top: -6px; padding: 0 4px; animation: fade 0.2s ease both; }
+.quick-rpe > span { font-size: 0.8rem; color: var(--muted); font-weight: 600; margin-right: auto; }
+.quick-rpe .chip { min-width: 40px; justify-content: center; }
