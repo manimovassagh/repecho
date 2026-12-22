@@ -111,10 +111,13 @@ function findEx(w: Workout, key: string | null): WorkoutExercise | undefined {
 }
 
 function ensureExercise(w: Workout, t: ExerciseTemplate): [Workout, WorkoutExercise] {
-  // Prefer the current exercise if it is the same template, then the first not-yet-done one.
-  const cur = findEx(w, w.current);
-  if (cur && cur.template_id === t.id) return [w, cur];
-  const existing = w.exercises.find((e) => e.template_id === t.id);
+  // The same exercise can be in a routine twice (treadmill before and after): prefer the
+  // current one, but move on to one that still has planned sets when it is finished.
+  const same = w.exercises.filter((e) => e.template_id === t.id);
+  const cur = same.find((e) => e.key === w.current);
+  const open = same.find((e) => pendingSets(e).length);
+  if (cur && (pendingSets(cur).length || !open)) return [w, cur];
+  const existing = open ?? same[0];
   if (existing) return [{ ...w, current: existing.key }, existing];
   const w2 = addExercise(w, t);
   const ex = w2.exercises[w2.exercises.length - 1];

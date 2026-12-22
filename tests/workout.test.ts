@@ -211,3 +211,23 @@ test('real-routine shapes: warm-up treadmill first, rep ranges, supersets (manua
   // the treadmill is still open and can be ticked with "done"
   assert.match(go({ kind: 'complete_set' }).message, /^Treadmill: 8:00 min/);
 });
+
+test('same exercise twice in a routine: the one that is still open gets ticked', () => {
+  const tm = { id: 'TM', title: 'Treadmill', type: 'duration' };
+  const plan = (d: number) => [{ type: 'normal' as const, weight_kg: null, reps: null, duration_seconds: d, distance_meters: null }];
+  let w = addExercise(addExercise(newWorkout('x'), tm, plan(480)), tm, plan(600));
+  const done = () => applyAction(w, { kind: 'complete_set' }, { settings: S, transcript: '', exercise: tm });
+  w = done().workout;
+  w = { ...w, current: w.exercises[0].key };
+  const r = done();
+  assert.equal(r.ok, true, r.message);
+  assert.deepEqual(r.workout.exercises.map((e) => e.sets[0].pending), [false, false]);
+});
+
+test('spoken text never contains a command the mic could act on', async () => {
+  const { spokenText } = await import('../src/lib/speech.js');
+  assert.equal(spokenText('First: Treadmill, 1 × 8:00 min. Say “done” after each set.'), 'First: Treadmill, 1 times 8:00 min.');
+  assert.equal(spokenText('How long? Say e.g. "treadmill 20 minutes".'), 'How long?');
+  assert.equal(spokenText('Squat: 80 kg, 5 reps — set 1. Plan complete! Say "I\'m done" to finish'), 'Squat: 80 kg, 5 reps , set 1. Plan complete!');
+  assert.equal(spokenText('Squat: 80 kg, 5 reps — set 1'), 'Squat: 80 kg, 5 reps , set 1');
+});

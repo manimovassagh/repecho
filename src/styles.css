@@ -349,3 +349,5 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); box-sh
 .quick-rpe { display: flex; align-items: center; gap: 6px; margin-top: -6px; padding: 0 4px; animation: fade 0.2s ease both; }
 .quick-rpe > span { font-size: 0.8rem; color: var(--muted); font-weight: 600; margin-right: auto; }
 .quick-rpe .chip { min-width: 40px; justify-content: center; }
+.feedback.info { background: linear-gradient(135deg, var(--accent-soft), transparent); border-color: rgba(75, 141, 255, 0.3); }
+.feedback.info .fb-icon { background: var(--accent-soft); color: var(--accent); }

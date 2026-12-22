@@ -47,7 +47,7 @@ export default function App() {
   const [routines, setRoutines] = useState<Routine[] | null>(null);
   const [routinesError, setRoutinesError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{ text: string; ok: boolean; heard?: string; n: number } | null>(null);
+  const [feedback, setFeedback] = useState<{ text: string; ok: boolean; heard?: string; info?: boolean; n: number } | null>(null);
   const confirm = useConfirm();
   const [firstRun, setFirstRun] = useState(!isOnboarded());
   const [saved, setSaved] = useState<{ title: string; stats: ReturnType<typeof workoutStats> } | null>(null);
@@ -105,8 +105,8 @@ export default function App() {
     saveSettings(s);
   };
 
-  const notify = (text: string, ok: boolean, heard?: string) => {
-    setFeedback((f) => ({ text, ok, heard, n: (f?.n ?? 0) + 1 }));
+  const notify = (text: string, ok: boolean, heard?: string, info = false) => {
+    setFeedback((f) => ({ text, ok, heard, info, n: (f?.n ?? 0) + 1 }));
     buzz(ok);
     // Never talk while the mic is open: it would hear and log our own voice.
     if (settings.voiceFeedback && !isListening()) say(text);
@@ -207,7 +207,7 @@ export default function App() {
     const first = w.exercises[0];
     if (first && r) {
       const plan = planSummary(first, settings.unit);
-      notify(`First: ${shortTitle(first.title)}${plan ? `, ${plan}` : ''}. Say “done” after each set.`, true);
+      notify(`First: ${shortTitle(first.title)}${plan ? `, ${plan}` : ''}. Say “done” after each set.`, true, undefined, true);
     } else setFeedback(null);
     setScreen('workout');
   };

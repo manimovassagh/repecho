@@ -21,7 +21,7 @@ export function WorkoutView(props: {
   settings: Settings;
   templates: ExerciseTemplate[];
   busy: boolean;
-  feedback: { text: string; ok: boolean; heard?: string; n: number } | null;
+  feedback: { text: string; ok: boolean; heard?: string; info?: boolean; n: number } | null;
   canUndo: boolean;
   onText: (t: string, alternatives?: string[]) => void;
   onRpe: (v: number) => void;
@@ -107,9 +107,9 @@ export function WorkoutView(props: {
         )}
       </header>
 
-      <div key={fb?.n ?? 0} className={`feedback ${fb ? (fb.ok ? 'ok' : 'bad') : 'idle'}`} aria-live="polite">
+      <div key={fb?.n ?? 0} className={`feedback ${fb ? (fb.info ? 'info' : fb.ok ? 'ok' : 'bad') : 'idle'}`} aria-live="polite">
         <span className="fb-icon" aria-hidden="true">
-          <Icon name={fb ? (fb.ok ? 'check' : 'alert') : 'mic'} size={22} />
+          <Icon name={fb && !fb.info ? (fb.ok ? 'check' : 'alert') : 'mic'} size={22} />
         </span>
         <span className="fb-text">
           {fb ? (
