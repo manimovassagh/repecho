@@ -340,12 +340,24 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); box-sh
 .circle { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: grid; place-items: center; color: transparent; transition: background 0.15s, color 0.15s; }
 .setline.pending.next .circle { border-color: var(--accent); color: var(--accent); }
 .setline.pending:active .circle { background: var(--ok); border-color: var(--ok); color: #05210f; }
-.rpe { flex-wrap: wrap; gap: 6px !important; }
 .rpe-label { font-size: 0.75rem; color: var(--muted); font-weight: 650; letter-spacing: 0.06em; margin-right: 2px; }
 .chip.small { min-height: 32px; padding: 0 10px; font-variant-numeric: tabular-nums; }
 .topbar.sticky .icon-btn { width: 40px; height: 40px; }
 .notice.info { background: var(--accent-soft); color: #cfe0ff; border: 1px solid rgba(75, 141, 255, 0.25); }
 .notice.info > svg { color: var(--accent); }
-.quick-rpe { display: flex; align-items: center; gap: 6px; margin-top: -6px; padding: 0 4px; animation: fade 0.2s ease both; }
-.quick-rpe > span { font-size: 0.8rem; color: var(--muted); font-weight: 600; margin-right: auto; }
-.quick-rpe .chip { min-width: 40px; justify-content: center; }
+
+/* ---------- RPE ---------- */
+.setrow { display: flex; flex-wrap: wrap; gap: 6px; }
+.setrow .setline { flex: 1; width: auto; min-width: 0; }
+.rpe-cell { width: 54px; min-height: 50px; border-radius: 13px; border: 1px dashed var(--line-strong); background: transparent; color: var(--text-2); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; padding: 0; }
+.rpe-cell small { font-size: 0.62rem; font-weight: 700; letter-spacing: 0.06em; }
+.rpe-cell b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.rpe-cell.has { border: 1px solid transparent; background: var(--warm-soft); color: var(--warm); }
+.rpe-cell.has small { color: inherit; }
+.rpe-chips { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; width: 100%; }
+.rpe-chips button { min-height: 44px; padding: 0; border-radius: 11px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--text); font-weight: 650; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.rpe-chips button.sel { background: var(--warm); border-color: var(--warm); color: #241803; }
+.rpe-edit, .last-rpe { display: flex; flex-direction: column; gap: 6px; }
+.last-rpe > span { font-size: 0.86rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workout.with-rpe { padding-bottom: calc(365px + env(safe-area-inset-bottom)); }
+.with-rpe .seteditor { scroll-margin-bottom: 355px; }

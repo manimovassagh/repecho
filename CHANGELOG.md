@@ -9,7 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 - Supersets from a routine alternate (A1 → B1 → A2 → B2) and RepEcho says which exercise is next.
 - Routine rep ranges (e.g. 10–15) are shown; a plain "done" logs the lowest (or, in Settings, the highest) value.
-- One-tap "How hard?" RPE buttons right after each logged set.
+- RPE is always in reach: every logged strength set has an RPE cell, and the last set's
+  difficulty (6–10, incl. half steps) can be picked next to the mic.
 - Speech recognition: RepEcho now considers the recognizer's alternative transcripts and picks the
   one that makes sense for a workout ("done 10" over "done tender").
 - **Plan-first logging**: a routine's sets appear as a plan. Say "done" (or tap a planned set) to

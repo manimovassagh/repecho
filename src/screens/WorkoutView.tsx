@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ExerciseTemplate, LoggedSet, Settings, Workout } from '../../shared/types';
 import { doneSets, plannedTotal, shortTitle, totalSets } from '../../shared/workout';
-import { ExercisePicker, MicButton, PendingLine, SetEditor, SetLine, TextCommand } from '../components';
+import { ExercisePicker, MicButton, PendingLine, RpeChips, hasRpe, SetEditor, SetLine, TextCommand } from '../components';
 import { Icon, useConfirm } from '../ui';
 
 function useElapsed(since: string) {
@@ -24,7 +24,6 @@ export function WorkoutView(props: {
   feedback: { text: string; ok: boolean; heard?: string; n: number } | null;
   canUndo: boolean;
   onText: (t: string, alternatives?: string[]) => void;
-  onRpe: (v: number) => void;
   onUndo: () => void;
   onFinish: () => void;
   onSetCurrent: (key: string) => void;
@@ -51,7 +50,7 @@ export function WorkoutView(props: {
   const fb = props.feedback;
   const lastEx = w.exercises.find((e) => e.key === w.last_set?.ex);
   const lastSet = lastEx?.sets.find((s) => s.id === w.last_set?.set && !s.pending);
-  const showRpe = Boolean(fb?.ok && lastEx && lastSet && (lastEx.ex_type === 'weight_reps' || lastEx.ex_type.includes('reps')));
+  const showRpe = Boolean(lastEx && lastSet && hasRpe(lastEx.ex_type));
 
   // Keep the current exercise in view when the plan moves on to the next one.
   const list = useRef<HTMLElement>(null);
@@ -65,7 +64,7 @@ export function WorkoutView(props: {
   }, [w.current]);
 
   return (
-    <main className="screen workout">
+    <main className={`screen workout ${showRpe ? 'with-rpe' : ''}`}>
       <header className="topbar sticky">
         <button className="icon-btn" onClick={props.onHome} aria-label="Back to home">
           <Icon name="back" size={22} />
@@ -125,17 +124,6 @@ export function WorkoutView(props: {
           )}
         </span>
       </div>
-
-      {showRpe && (
-        <div className="quick-rpe" role="group" aria-label="How hard was that set? (RPE)">
-          <span>How hard?</span>
-          {[6, 7, 8, 9, 10].map((v) => (
-            <button key={v} type="button" className={`chip small ${lastSet?.rpe === v ? 'sel' : ''}`} onClick={() => props.onRpe(v)} aria-label={`RPE ${v}`}>
-              {v}
-            </button>
-          ))}
-        </div>
-      )}
 
       <section className="exercises" ref={list}>
         {w.exercises.length === 0 && (
@@ -209,6 +197,7 @@ export function WorkoutView(props: {
                         unit={settings.unit}
                         active={w.last_set?.set === s.id}
                         onClick={() => setEditing(s.id)}
+                        onRpe={hasRpe(e.ex_type) ? (rpe) => props.onEditSet(e.key, s.id, { rpe }) : undefined}
                       />
                     ),
                   )}
@@ -223,6 +212,14 @@ export function WorkoutView(props: {
       </section>
 
       <footer className="controls">
+        {showRpe && lastEx && lastSet && (
+          <div className="last-rpe">
+            <span>
+              How hard was it? <small>RPE · {shortTitle(lastEx.title)}, last set</small>
+            </span>
+            <RpeChips value={lastSet.rpe} onChange={(rpe) => props.onEditSet(lastEx.key, lastSet.id, { rpe })} />
+          </div>
+        )}
         <div className="mic-row">
           <button className="btn undo" onClick={props.onUndo} disabled={!props.canUndo || props.busy}>
             <Icon name="undo" />

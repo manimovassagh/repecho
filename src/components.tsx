@@ -164,6 +164,22 @@ export function TextCommand({ onText, busy }: { onText: (t: string) => void; bus
 
 const RPES = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 
+/** RPE makes sense for strength sets, not for timed/cardio ones. */
+export const hasRpe = (exType: string) => usesReps(exType);
+
+/** Difficulty 6–10 (the values Hevy accepts). Tapping the selected one clears it. */
+export function RpeChips({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+  return (
+    <div className="rpe-chips" role="group" aria-label="RPE, how hard was the set">
+      {RPES.map((v) => (
+        <button key={v} type="button" className={value === v ? 'sel' : ''} aria-pressed={value === v} aria-label={`RPE ${v}`} onClick={() => onChange(value === v ? null : v)}>
+          {v}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 const typeLabel: Record<SetType, string> = { normal: 'Normal', warmup: 'Warm-up', dropset: 'Drop set', failure: 'Failure' };
 
 function NumField(props: { label: string; value: number | null; step?: string; onChange: (v: number | null) => void }) {
@@ -225,14 +241,12 @@ export function SetEditor(props: {
           </button>
         ))}
       </div>
-      <div className="row rpe" role="group" aria-label="RPE">
-        <span className="rpe-label">RPE</span>
-        {RPES.map((v) => (
-          <button key={v} type="button" className={`chip small ${s.rpe === v ? 'sel' : ''}`} onClick={() => props.onChange({ rpe: s.rpe === v ? null : v })}>
-            {v}
-          </button>
-        ))}
-      </div>
+      {hasRpe(exType) && (
+        <div className="rpe-edit">
+          <span className="rpe-label">RPE · how hard was it?</span>
+          <RpeChips value={s.rpe} onChange={(rpe) => props.onChange({ rpe })} />
+        </div>
+      )}
       {s.transcript && s.transcript !== 'tapped' && <div className="transcript">“{s.transcript}”</div>}
       <div className="row end">
         <button type="button" className="btn danger-quiet small" onClick={props.onDelete}>
@@ -248,14 +262,24 @@ export function SetEditor(props: {
   );
 }
 
-export function SetLine({ set, index, unit, active, onClick }: { set: LoggedSet; index: number; unit: Unit; active?: boolean; onClick?: () => void }) {
+export function SetLine({ set, index, unit, active, onClick, onRpe }: {
+  set: LoggedSet;
+  index: number;
+  unit: Unit;
+  active?: boolean;
+  onClick?: () => void;
+  /** Given for strength sets: shows the RPE cell. */
+  onRpe?: (v: number | null) => void;
+}) {
+  const [picking, setPicking] = useState(false);
   const badge = set.type === 'warmup' ? 'W' : set.type === 'dropset' ? 'D' : set.type === 'failure' ? 'F' : String(index);
   const weight = set.weight_kg == null ? null : set.weight_kg === 0 ? 'BW' : formatWeight(set.weight_kg, unit);
   const parts: string[] = [];
   if (weight) parts.push(weight);
   if (set.reps != null) parts.push(`${set.reps}`);
   return (
-    <button type="button" className={`setline ${active ? 'active' : ''}`} onClick={onClick} aria-label="Edit set">
+    <div className="setrow">
+      <button type="button" className={`setline ${active ? 'active' : ''}`} onClick={onClick} aria-label="Edit set">
       <span className={`badge t-${set.type}`}>{badge}</span>
       <span className="val">
         {weight}
@@ -266,11 +290,32 @@ export function SetLine({ set, index, unit, active, onClick }: { set: LoggedSet;
         {!parts.length && set.duration_seconds == null && set.distance_meters == null && '—'}
       </span>
       <span className="tags">
-        {set.rpe != null && <span className="tag">RPE {set.rpe}</span>}
         {set.type === 'failure' && <span className="tag">Failure</span>}
         {set.type === 'dropset' && <span className="tag">Drop</span>}
       </span>
-    </button>
+      </button>
+      {onRpe && (
+        <button
+          type="button"
+          className={`rpe-cell ${set.rpe != null ? 'has' : ''}`}
+          aria-expanded={picking}
+          aria-label={set.rpe != null ? `RPE ${set.rpe}, change` : 'Add RPE'}
+          onClick={() => setPicking((p) => !p)}
+        >
+          <small>RPE</small>
+          <b>{set.rpe ?? '–'}</b>
+        </button>
+      )}
+      {picking && onRpe && (
+        <RpeChips
+          value={set.rpe}
+          onChange={(v) => {
+            onRpe(v);
+            setPicking(false);
+          }}
+        />
+      )}
+    </div>
   );
 }
 

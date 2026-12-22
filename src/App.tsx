@@ -347,15 +347,6 @@ export default function App() {
         }
         onEditSet={editSet}
         onTickSet={tickSet}
-        onRpe={(v) => {
-          const w = wRef.current;
-          const ls = w?.last_set;
-          if (!w || !ls) return;
-          const cur = w.exercises.find((e) => e.key === ls.ex)?.sets.find((s) => s.id === ls.set);
-          const next = cur?.rpe === v ? null : v;
-          commit(updateSet(w, ls.ex, ls.set, { rpe: next }), [...undoRef.current, w]);
-          if (settings.voiceFeedback && next != null) say(`RPE ${next}`);
-        }}
         onDiscard={discardWorkout}
         onDeleteSet={delSet}
         onRemoveExercise={(k) => mutate((w) => removeExercise(w, k))}
