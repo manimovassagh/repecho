@@ -31,6 +31,10 @@ function clean(text: string): string {
     text
       .toLowerCase()
       .replace(/\b(one|1|single)[ -](arm|leg|hand)(ed)?\b/g, 'single $2')
+      // Common speech-recognition spellings of set types.
+      .replace(/\b(warm|worm|wom|warn|form)[ -]?(up|ups|app|op)\b/g, 'warm up')
+      .replace(/\bwarmup(s)?\b/g, 'warm up')
+      .replace(/\b(drops?|dropped)[ -]?(set|sets|sad)\b/g, 'drop set')
       .replace(/[’']/g, "'")
       .replace(/(\d)\s*[x×*]\s*(\d)/g, '$1 x $2')
       .replace(/(\d)(kg|kgs|lbs?|k)\b/g, '$1 $2')
@@ -220,6 +224,10 @@ export function parseLocal(text: string, ctx: LocalParseContext): LocalParseResu
   if (n.bodyweight && weight === null) weight = 0;
 
   const hasNumbers = weight !== null || reps !== null || n.duration !== null || n.distance !== null;
+  // Only a set type ("warm up", "drop set", "to failure"): it describes the set just logged.
+  if (!hasNumbers && type && !exercise && n.count === null) {
+    return { actions: [{ kind: 'edit_last', set_type: type }], confident: true };
+  }
   if (!hasNumbers) {
     if (exercise && !type && n.count === null) {
       return { actions: [{ kind: 'switch_exercise', exercise_name: exercise }], confident: true };
