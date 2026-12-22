@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 - Contribution guide, release workflow (tag → GitHub Release), PR and issue templates, Dependabot.
 
+### Fixed
+- "warm up", "drop set" or "to failure" said on its own now marks the last set; misheard
+  forms such as "worm up", "warm app" or "dropped set" are understood.
+
 ## [0.1.0] - 2026-12-21
 
 First deployed version.
