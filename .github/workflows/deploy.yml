@@ -1,4 +1,4 @@
-name: Test & deploy
+name: CI & deploy
 
 # Every push to main: run the tests, copy the repository secrets into the Vercel
 # project's environment, then deploy to production. Secrets live only in GitHub.
