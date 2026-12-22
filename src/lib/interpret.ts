@@ -6,6 +6,37 @@ import { parseLocal } from '../../shared/localParser';
 import type { Action, ExerciseTemplate, Settings, Workout } from '../../shared/types';
 import { aiParse } from './api';
 
+/**
+ * Pick the speech-recognition alternative that makes the most sense for a workout:
+ * fully understood, with a known exercise and numbers, beats a better-sounding guess.
+ */
+export function chooseTranscript(alternatives: string[], w: Workout, settings: Settings, templates: ExerciseTemplate[]): string {
+  if (alternatives.length <= 1) return alternatives[0] ?? '';
+  const inWorkout: ExerciseTemplate[] = w.exercises.map((e) => ({ id: e.template_id, title: e.title, type: e.ex_type }));
+  const all = templates.length ? templates : inWorkout;
+  const preferred = new Set(inWorkout.map((t) => t.id));
+  let best = alternatives[0];
+  let bestScore = -Infinity;
+  alternatives.forEach((alt, rank) => {
+    const r = parseLocal(alt, { unit: settings.unit, last: null });
+    let score = -rank * 0.5; // the recognizer's own order still counts
+    if (r.confident) score += 2;
+    for (const a of r.actions) {
+      if (a.kind === 'unknown') score -= 3;
+      if (a.weight != null || a.reps != null || a.duration_seconds != null) score += 1;
+      if (a.exercise_name) {
+        const m = matchExercises(a.exercise_name, all, { preferred });
+        score += confidentMatch(m, preferred) ? 2 : m[0] && m[0].score >= 0.6 ? 0.5 : -2;
+      }
+    }
+    if (score > bestScore) {
+      best = alt;
+      bestScore = score;
+    }
+  });
+  return best;
+}
+
 export interface Resolved {
   action: Action;
   exercise: ExerciseTemplate | null;

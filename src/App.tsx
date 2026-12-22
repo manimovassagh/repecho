@@ -4,7 +4,7 @@ import { addExercise, applyAction, completeSetById, deleteSet, describeUndo, new
 import { Spinner } from './components';
 import { ApiError, getMe, logout, type Me } from './lib/api';
 import { getRoutines, getTemplates, type Routine } from './lib/hevyData';
-import { interpret } from './lib/interpret';
+import { chooseTranscript, interpret } from './lib/interpret';
 import { buzz, isListening, say } from './lib/speech';
 import {
   cacheClear,
@@ -115,8 +115,14 @@ export default function App() {
   // Utterances are handled strictly one after another, so a voice result and a
   // typed line can never overwrite each other's changes.
   const queue = useRef<Promise<void>>(Promise.resolve());
-  const handleText = (text: string) => {
-    queue.current = queue.current.then(() => processText(text)).catch(() => undefined);
+  const handleText = (text: string, alternatives?: string[]) => {
+    queue.current = queue.current
+      .then(() => {
+        const w = wRef.current;
+        const pick = alternatives && w ? chooseTranscript(alternatives, w, settings, templates) : text;
+        return processText(pick);
+      })
+      .catch(() => undefined);
     return queue.current;
   };
 
@@ -188,7 +194,9 @@ export default function App() {
         const plan: PlannedSet[] = e.sets.map((s) => ({
           type: (['warmup', 'normal', 'failure', 'dropset'].includes(s.type) ? s.type : 'normal') as PlannedSet['type'],
           weight_kg: s.weight_kg ?? null,
-          reps: s.reps ?? s.rep_range?.end ?? s.rep_range?.start ?? null,
+          reps: s.reps ?? null,
+          rep_min: s.rep_range?.start ?? null,
+          rep_max: s.rep_range?.end ?? null,
           duration_seconds: s.duration_seconds ?? null,
           distance_meters: s.distance_meters ?? null,
         }));
@@ -199,7 +207,7 @@ export default function App() {
     const first = w.exercises[0];
     if (first && r) {
       const plan = planSummary(first, settings.unit);
-      notify(`First: ${shortTitle(first.title)}${plan ? `, ${plan}` : ''}. After each set just say "done".`, true);
+      notify(`First: ${shortTitle(first.title)}${plan ? `, ${plan}` : ''}. Say “done” after each set.`, true);
     } else setFeedback(null);
     setScreen('workout');
   };
@@ -339,6 +347,15 @@ export default function App() {
         }
         onEditSet={editSet}
         onTickSet={tickSet}
+        onRpe={(v) => {
+          const w = wRef.current;
+          const ls = w?.last_set;
+          if (!w || !ls) return;
+          const cur = w.exercises.find((e) => e.key === ls.ex)?.sets.find((s) => s.id === ls.set);
+          const next = cur?.rpe === v ? null : v;
+          commit(updateSet(w, ls.ex, ls.set, { rpe: next }), [...undoRef.current, w]);
+          if (settings.voiceFeedback && next != null) say(`RPE ${next}`);
+        }}
         onDiscard={discardWorkout}
         onDeleteSet={delSet}
         onRemoveExercise={(k) => mutate((w) => removeExercise(w, k))}

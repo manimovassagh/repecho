@@ -43,3 +43,15 @@ test('nonsense does not match confidently', () => {
   assert.equal(best('what is the weather'), null);
   assert.equal(best('banana'), null);
 });
+
+test('speech alternatives: the one that makes sense wins', async () => {
+  const { chooseTranscript } = await import('../src/lib/interpret.js');
+  const { newWorkout } = await import('../shared/workout.js');
+  const { DEFAULT_SETTINGS } = await import('../shared/types.js');
+  const w = newWorkout('x');
+  const pick = (alts: string[]) => chooseTranscript(alts, w, DEFAULT_SETTINGS, TEMPLATES);
+  assert.equal(pick(['bench press 60 kilos tender reps', 'bench press 60 kilos 10 reps']), 'bench press 60 kilos 10 reps');
+  assert.equal(pick(['lap pull down 40 by 12', 'lab pull down 40 by 12']), 'lap pull down 40 by 12');
+  assert.equal(pick(['done']), 'done');
+  assert.equal(pick(['bandana 60 kilos 10 reps', 'bench 60 kilos 10 reps']), 'bench 60 kilos 10 reps');
+});

@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- Supersets from a routine alternate (A1 → B1 → A2 → B2) and RepEcho says which exercise is next.
+- Routine rep ranges (e.g. 10–15) are shown; a plain "done" logs the lowest (or, in Settings, the highest) value.
+- One-tap "How hard?" RPE buttons right after each logged set.
+- Speech recognition: RepEcho now considers the recognizer's alternative transcripts and picks the
+  one that makes sense for a workout ("done 10" over "done tender").
 - **Plan-first logging**: a routine's sets appear as a plan. Say "done" (or tap a planned set) to
   tick the next one as planned; "done, 8" or "85 kilos 6 reps" ticks it with other numbers;
   "all done", "skip", "skip this exercise". RepEcho moves on to the next exercise and says what's next.
@@ -26,6 +31,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   browser's native dialog.
 
 ### Fixed
+- Weight and reps said while a timed warm-up (e.g. Treadmill) is current no longer tick the treadmill;
+  they go to the next strength exercise of the plan.
 - "warm up", "drop set" or "to failure" said on its own now marks the last set; misheard
   forms such as "worm up", "warm app" or "dropped set" are understood.
 

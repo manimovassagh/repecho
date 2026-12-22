@@ -176,3 +176,38 @@ test('plan-first: "all done" ticks the rest; "done" without a plan explains what
   assert.equal(t2.ok, true, t2.message);
   assert.equal(t2.workout.exercises[0].sets[0].duration_seconds, 1200);
 });
+
+test('real-routine shapes: warm-up treadmill first, rep ranges, supersets (manual test report)', async () => {
+  const { addExercise: add, applyAction: apply } = await import('../shared/workout.js');
+  const treadmill = { id: 'TM', title: 'Treadmill', type: 'duration' };
+  const legPress = { id: 'LP', title: 'Leg Press Horizontal (Machine)', type: 'weight_reps' };
+  const lat = byTitle('Lateral Raise (Dumbbell)');
+  const fly = byTitle('Rear Delt Reverse Fly (Dumbbell)');
+  const ps = (w: number | null, min: number, max: number) => ({ type: 'normal' as const, weight_kg: w, reps: null, rep_min: min, rep_max: max, duration_seconds: null, distance_meters: null });
+  let w = newWorkout('Drop In');
+  w = add(w, treadmill, [{ type: 'warmup', weight_kg: null, reps: null, duration_seconds: 480, distance_meters: null }]);
+  w = add(w, legPress, [ps(150, 10, 14), ps(150, 10, 14)]);
+  w = add(w, lat, [ps(15, 12, 25), ps(15, 12, 25)], 1);
+  w = add(w, fly, [ps(15, 12, 25), ps(15, 12, 25)], 1);
+  const go = (a: Action, settings = S) => {
+    const r = apply(w, a, { settings, transcript: 't', exercise: null });
+    w = r.workout;
+    return r;
+  };
+  // Weights said while the treadmill is current go to the next strength exercise, not the treadmill.
+  const r1 = go({ kind: 'add_set', weight: 150, unit: 'kg', reps: 12 });
+  assert.equal(r1.ok, true, r1.message);
+  assert.match(r1.message, /^Leg Press Horizontal: 150 kg, 12 reps — set 1/);
+  assert.equal(w.exercises[0].sets[0].pending, true, 'treadmill untouched');
+  assert.equal(w.exercises[0].sets[0].weight_kg, null);
+  // "done" on a 10–14 range logs the lowest by default, the highest if chosen.
+  assert.match(go({ kind: 'complete_set' }).message, /150 kg, 10 reps — set 2/);
+  // superset alternates: lateral 1 → fly 1 → lateral 2 → fly 2
+  assert.match(go({ kind: 'complete_set' }, { ...S, rangeReps: 'max' }).message, /^Lateral Raise \(Dumbbell\): 15 kg, 25 reps — set 1\. Superset, next: Rear Delt Reverse Fly/);
+  assert.match(go({ kind: 'complete_set' }).message, /^Rear Delt Reverse Fly \(Dumbbell\): 15 kg, 12 reps — set 1\. Superset, next: Lateral Raise/);
+  assert.match(go({ kind: 'complete_set' }).message, /^Lateral Raise \(Dumbbell\): .* set 2\. Superset, next: Rear Delt/);
+  const last = go({ kind: 'complete_set' });
+  assert.match(last.message, /^Rear Delt Reverse Fly \(Dumbbell\): .* set 2\. Next: Treadmill/);
+  // the treadmill is still open and can be ticked with "done"
+  assert.match(go({ kind: 'complete_set' }).message, /^Treadmill: 8:00 min/);
+});

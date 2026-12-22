@@ -23,7 +23,8 @@ export function WorkoutView(props: {
   busy: boolean;
   feedback: { text: string; ok: boolean; heard?: string; n: number } | null;
   canUndo: boolean;
-  onText: (t: string) => void;
+  onText: (t: string, alternatives?: string[]) => void;
+  onRpe: (v: number) => void;
   onUndo: () => void;
   onFinish: () => void;
   onSetCurrent: (key: string) => void;
@@ -48,6 +49,9 @@ export function WorkoutView(props: {
   })();
   const progress = planned ? Math.min(1, done / planned) : 0;
   const fb = props.feedback;
+  const lastEx = w.exercises.find((e) => e.key === w.last_set?.ex);
+  const lastSet = lastEx?.sets.find((s) => s.id === w.last_set?.set && !s.pending);
+  const showRpe = Boolean(fb?.ok && lastEx && lastSet && (lastEx.ex_type === 'weight_reps' || lastEx.ex_type.includes('reps')));
 
   // Keep the current exercise in view when the plan moves on to the next one.
   const list = useRef<HTMLElement>(null);
@@ -121,6 +125,17 @@ export function WorkoutView(props: {
           )}
         </span>
       </div>
+
+      {showRpe && (
+        <div className="quick-rpe" role="group" aria-label="How hard was that set? (RPE)">
+          <span>How hard?</span>
+          {[6, 7, 8, 9, 10].map((v) => (
+            <button key={v} type="button" className={`chip small ${lastSet?.rpe === v ? 'sel' : ''}`} onClick={() => props.onRpe(v)} aria-label={`RPE ${v}`}>
+              {v}
+            </button>
+          ))}
+        </div>
+      )}
 
       <section className="exercises" ref={list}>
         {w.exercises.length === 0 && (

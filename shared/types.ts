@@ -70,6 +70,9 @@ export interface LoggedSet {
   transcript?: string;
   /** Planned (from a routine) but not done yet. Never sent to Hevy. */
   pending?: boolean;
+  /** Planned rep range from the routine, e.g. 10–15. */
+  rep_min?: number | null;
+  rep_max?: number | null;
 }
 
 export interface WorkoutExercise {
@@ -107,6 +110,8 @@ export interface Settings {
   dumbbellTotal: boolean;
   voiceFeedback: boolean;
   keepAwake: boolean;
+  /** Reps logged by a plain "done" when the routine has a rep range (10–15). */
+  rangeReps: 'min' | 'max';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -114,6 +119,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dumbbellTotal: false,
   voiceFeedback: true,
   keepAwake: true,
+  rangeReps: 'min',
 };
 
 /** Request body of POST /api/parse */
