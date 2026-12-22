@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - Contribution guide, release workflow (tag → GitHub Release), PR and issue templates, Dependabot.
+- Workout summary (duration, sets, volume) on the review and "Saved" screens.
+
+### Changed
+- New visual design: consistent icons, depth and motion, larger tabular numbers, progress bar,
+  clearer feedback card, routines first on the home screen, grouped settings with switches.
+- Confirmations (discard workout, start a new one, disconnect) use an in-app sheet instead of the
+  browser's native dialog.
 
 ## [0.1.0] - 2026-12-21
 

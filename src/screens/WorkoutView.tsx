@@ -162,7 +162,7 @@ export function WorkoutView(props: {
 
       <footer className="controls">
         <div className="mic-row">
-          <button className="btn quiet undo" onClick={props.onUndo} disabled={!props.canUndo || props.busy}>
+          <button className="btn undo" onClick={props.onUndo} disabled={!props.canUndo || props.busy}>
             <Icon name="undo" />
             <span>Undo</span>
           </button>

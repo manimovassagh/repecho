@@ -17,6 +17,7 @@ Not affiliated with Hevy.
   <img src="docs/screenshots/home.png" alt="Pick a routine" width="200">
   <img src="docs/screenshots/workout.png" alt="Logging sets by voice" width="200">
   <img src="docs/screenshots/review.png" alt="Review before saving to Hevy" width="200">
+  <img src="docs/screenshots/done.png" alt="Saved to Hevy" width="200">
 </p>
 
 ## Try it

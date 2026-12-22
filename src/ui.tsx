@@ -175,7 +175,7 @@ export function Switch({ label, hint, checked, onChange }: { label: string; hint
 
 export function Stats({ items }: { items: { icon: IconName; label: string; value: string }[] }) {
   return (
-    <div className="stats">
+    <div className="stats" style={{ ["--cols" as string]: items.length === 4 ? 2 : items.length }}>
       {items.map((s) => (
         <div className="stat" key={s.label}>
           <Icon name={s.icon} size={18} />
