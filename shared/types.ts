@@ -34,6 +34,10 @@ export type ActionKind =
   | 'switch_exercise' // "now squats"
   | 'next_exercise' // "next exercise"
   | 'finish' // "I'm done"
+  | 'complete_set' // "done", "done, 8", "treadmill done": tick the next planned set
+  | 'complete_exercise' // "all done", "finished bench": tick all planned sets of an exercise
+  | 'skip_set' // "skip": drop the next planned set
+  | 'skip_exercise' // "skip this exercise", "skip curls"
   | 'unknown';
 
 /** One thing the user asked for. Produced by the local parser or by the LLM. */
@@ -64,6 +68,8 @@ export interface LoggedSet {
   rpe: number | null;
   /** What the user said, shown on the review screen. */
   transcript?: string;
+  /** Planned (from a routine) but not done yet. Never sent to Hevy. */
+  pending?: boolean;
 }
 
 export interface WorkoutExercise {

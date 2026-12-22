@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ExerciseTemplate, LoggedSet, Settings, Workout } from '../../shared/types';
-import { shortTitle, totalSets } from '../../shared/workout';
-import { ExercisePicker, MicButton, SetEditor, SetLine, TextCommand } from '../components';
+import { doneSets, plannedTotal, shortTitle, totalSets } from '../../shared/workout';
+import { ExercisePicker, MicButton, PendingLine, SetEditor, SetLine, TextCommand } from '../components';
 import { Icon, useConfirm } from '../ui';
 
 function useElapsed(since: string) {
@@ -31,6 +31,8 @@ export function WorkoutView(props: {
   onEditSet: (exKey: string, setId: string, patch: Partial<LoggedSet>) => void;
   onDeleteSet: (exKey: string, setId: string) => void;
   onRemoveExercise: (exKey: string) => void;
+  onTickSet: (exKey: string, setId: string) => void;
+  onDiscard: () => void;
   onHome: () => void;
 }) {
   const { workout: w, settings } = props;
@@ -39,9 +41,24 @@ export function WorkoutView(props: {
   const [editing, setEditing] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const done = totalSets(w);
-  const planned = w.exercises.reduce((n, e) => n + Math.max(e.planned_sets ?? 0, e.sets.length), 0);
+  const planned = plannedTotal(w);
+  const firstPending = (() => {
+    const cur = w.exercises.find((e) => e.key === w.current);
+    return cur?.sets.find((s) => s.pending)?.id ?? null;
+  })();
   const progress = planned ? Math.min(1, done / planned) : 0;
   const fb = props.feedback;
+
+  // Keep the current exercise in view when the plan moves on to the next one.
+  const list = useRef<HTMLElement>(null);
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    list.current?.querySelector('.exercise.current')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [w.current]);
 
   return (
     <main className="screen workout">
@@ -58,6 +75,24 @@ export function WorkoutView(props: {
             {planned > done ? ` / ${planned}` : ''} sets
           </small>
         </div>
+        <button
+          className="icon-btn"
+          aria-label="Discard workout"
+          onClick={async () => {
+            if (
+              await confirm({
+                title: 'Discard this workout?',
+                message: 'All sets of this workout will be deleted from this phone. Nothing is saved to Hevy.',
+                confirmLabel: 'Discard workout',
+                cancelLabel: 'Keep training',
+                danger: true,
+              })
+            )
+              props.onDiscard();
+          }}
+        >
+          <Icon name="trash" size={19} />
+        </button>
         <button className="btn primary small" onClick={props.onFinish}>
           Finish
         </button>
@@ -87,7 +122,7 @@ export function WorkoutView(props: {
         </span>
       </div>
 
-      <section className="exercises">
+      <section className="exercises" ref={list}>
         {w.exercises.length === 0 && (
           <div className="empty">
             <Icon name="dumbbell" size={30} />
@@ -96,20 +131,23 @@ export function WorkoutView(props: {
         )}
         {w.exercises.map((e) => {
           const isCurrent = e.key === w.current;
-          const target = e.planned_sets ?? 0;
+          const nDone = doneSets(e).length;
+          const hasPlan = Boolean(e.planned_sets) || e.sets.some((s) => s.pending);
+          const target = hasPlan ? e.sets.length : 0;
+          const complete = hasPlan && nDone > 0 && !e.sets.some((s) => s.pending);
           return (
-            <article key={e.key} className={`exercise ${isCurrent ? 'current' : ''} ${target && e.sets.length >= target ? 'complete' : ''}`}>
+            <article key={e.key} className={`exercise ${isCurrent ? 'current' : ''} ${complete ? 'complete' : ''}`}>
               <div className="ex-head" onClick={() => props.onSetCurrent(e.key)}>
                 <span className="ex-title">
                   {isCurrent && <span className="now">Now</span>}
                   <b>{shortTitle(e.title)}</b>
                 </span>
                 <span className="ex-count">
-                  {target && e.sets.length >= target ? <Icon name="check" size={16} /> : null}
-                  {e.sets.length}
-                  {target ? `/${target}` : ''}
+                  {complete ? <Icon name="check" size={16} /> : null}
+                  {nDone}
+                  {target ? `/${e.sets.length}` : ''}
                 </span>
-                {e.sets.length === 0 && !e.planned_sets && (
+                {e.sets.length === 0 && !hasPlan && (
                   <button
                     className="icon-btn small"
                     onClick={async (ev) => {
@@ -126,7 +164,16 @@ export function WorkoutView(props: {
               {e.sets.length > 0 && (
                 <div className="sets">
                   {e.sets.map((s, i) =>
-                    editing === s.id ? (
+                    s.pending ? (
+                      <PendingLine
+                        key={s.id}
+                        set={s}
+                        index={e.sets.slice(0, i + 1).filter((x) => x.type !== 'warmup').length}
+                        unit={settings.unit}
+                        next={s.id === firstPending}
+                        onClick={() => props.onTickSet(e.key, s.id)}
+                      />
+                    ) : editing === s.id ? (
                       <SetEditor
                         key={s.id}
                         set={s}

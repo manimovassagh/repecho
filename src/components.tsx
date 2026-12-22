@@ -162,6 +162,8 @@ export function TextCommand({ onText, busy }: { onText: (t: string) => void; bus
 
 /* ---------- Set editing ---------- */
 
+const RPES = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+
 const typeLabel: Record<SetType, string> = { normal: 'Normal', warmup: 'Warm-up', dropset: 'Drop set', failure: 'Failure' };
 
 function NumField(props: { label: string; value: number | null; step?: string; onChange: (v: number | null) => void }) {
@@ -223,7 +225,15 @@ export function SetEditor(props: {
           </button>
         ))}
       </div>
-      {s.transcript && <div className="transcript">“{s.transcript}”</div>}
+      <div className="row rpe" role="group" aria-label="RPE">
+        <span className="rpe-label">RPE</span>
+        {RPES.map((v) => (
+          <button key={v} type="button" className={`chip small ${s.rpe === v ? 'sel' : ''}`} onClick={() => props.onChange({ rpe: s.rpe === v ? null : v })}>
+            {v}
+          </button>
+        ))}
+      </div>
+      {s.transcript && s.transcript !== 'tapped' && <div className="transcript">“{s.transcript}”</div>}
       <div className="row end">
         <button type="button" className="btn danger-quiet small" onClick={props.onDelete}>
           <Icon name="trash" size={16} /> Delete
@@ -264,6 +274,25 @@ export function SetLine({ set, index, unit, active, onClick }: { set: LoggedSet;
   );
 }
 
+/** A planned set from the routine: tap (or say "done") to tick it. */
+export function PendingLine({ set, index, unit, next, onClick }: { set: LoggedSet; index: number; unit: Unit; next?: boolean; onClick: () => void }) {
+  const badge = set.type === 'warmup' ? 'W' : set.type === 'dropset' ? 'D' : set.type === 'failure' ? 'F' : String(index);
+  const weight = set.weight_kg ? formatWeight(set.weight_kg, unit) : null;
+  return (
+    <button type="button" className={`setline pending ${next ? 'next' : ''}`} onClick={onClick} aria-label={`Mark set ${badge} done`}>
+      <span className={`badge t-${set.type}`}>{badge}</span>
+      <span className="val">
+        {weight}
+        {weight && set.reps != null && <em>×</em>}
+        {set.reps != null && `${set.reps}`}
+        {set.duration_seconds != null && `${weight || set.reps != null ? ' · ' : ''}${formatDuration(set.duration_seconds)}`}
+        {!weight && set.reps == null && set.duration_seconds == null && 'planned'}
+      </span>
+      <span className="tick">{next ? <span className="say">say “done”</span> : null}<span className="circle"><Icon name="check" size={16} /></span></span>
+    </button>
+  );
+}
+
 /* ---------- Exercise picker (search the user's Hevy exercises) ---------- */
 
 export function ExercisePicker({ templates, onPick, onClose }: { templates: ExerciseTemplate[]; onPick: (t: ExerciseTemplate) => void; onClose: () => void }) {
@@ -297,6 +326,8 @@ export function ExercisePicker({ templates, onPick, onClose }: { templates: Exer
 }
 
 export const EXAMPLES = [
+  'done',
+  'done, 8',
   'bench press, 60 kilos, 10 reps',
   'same again',
   'no, 9',

@@ -60,9 +60,10 @@ export function Home(props: {
         <section className="card guide">
           <h2>How it works</h2>
           <ol>
-            <li>Start one of your Hevy routines (or an empty workout).</li>
+            <li>Start one of your Hevy routines. Its sets appear as a plan.</li>
             <li>
-              After each set, <b>hold the mic</b> and say it, or tap it once and speak.
+              After each set, <b>hold the mic</b> (or tap it once) and just say <b>“done”</b>. Did something else? Say it: “done, 8” or
+              “85 kilos 6 reps”. Tapping a planned set works too.
             </li>
             <li>You see and hear what was logged. Wrong? Say “no, 9” or “undo”, or tap the set.</li>
             <li>

@@ -53,7 +53,7 @@ test('defaults to the user unit when none is said', () => {
 
 test('commands', () => {
   for (const t of ['undo', 'Undo that.', 'scratch that', 'delete last set', 'remove that']) assert.equal(one(t).kind, 'undo', t);
-  for (const t of ["I'm done", 'finish workout', 'done', 'end session', "that's it for today"]) assert.equal(one(t).kind, 'finish', t);
+  for (const t of ["I'm done", 'I am done', 'finish workout', 'end session', "that's it for today", 'done for today']) assert.equal(one(t).kind, 'finish', t);
   for (const t of ['next exercise', 'next', 'move on']) assert.equal(one(t).kind, 'next_exercise', t);
   for (const t of ['same again', 'same', 'one more', 'another set', 'repeat that', 'again']) {
     const a = one(t);
@@ -133,4 +133,37 @@ test('a set type on its own changes the last set', () => {
     assert.equal(a.set_type, type, t);
     assert.equal(a.confident, true, t);
   }
+});
+
+test('plan-first: done / skip / all done', () => {
+  const k = (t: string) => one(t);
+  assert.equal(k('done').kind, 'complete_set');
+  assert.equal(k('Done.').kind, 'complete_set');
+  assert.equal(k('did it').kind, 'complete_set');
+  assert.deepEqual([k('done, 8').kind, k('done, 8').reps], ['complete_set', 8]);
+  assert.deepEqual([k('done 65 kilos').weight, k('done 65 kilos').unit], [65, 'kg']);
+  assert.equal(k('done, warm up').set_type, 'warmup');
+  assert.deepEqual([k('treadmill done').kind, k('treadmill done').exercise_name], ['complete_set', 'treadmill']);
+  assert.equal(k('tread mill done').exercise_name, 'treadmill');
+  assert.equal(k('skip').kind, 'skip_set');
+  assert.equal(k('skip exercise').kind, 'skip_exercise');
+  assert.deepEqual([k('skip curls').kind, k('skip curls').exercise_name], ['skip_exercise', 'curls']);
+  for (const t of ['all done', 'all sets done']) assert.equal(k(t).kind, 'complete_exercise', t);
+  for (const t of ['finished bench', 'done with bench', 'bench all done']) {
+    assert.deepEqual([k(t).kind, k(t).exercise_name], ['complete_exercise', 'bench'], t);
+  }
+  assert.equal(k('only 8 reps').reps, 8);
+  assert.equal(k('only 8 reps').exercise_name, null);
+});
+
+test('RPE / difficulty phrasings', () => {
+  for (const t of ['rpe 9', 'RPE 9', 'difficulty 9', 'effort 9', '9 out of 10', 'nine out of ten', 'r p e 9', 'are pee 9']) {
+    const a = one(t);
+    assert.deepEqual([a.kind, a.rpe], ['edit_last', 9], t);
+  }
+  for (const t of ['bench 60 kilos 10 reps rpe 8', 'bench 60 kilos 10 reps at RP 8', 'bench 60 kg 10 reps eight out of ten', 'bench 60 kg 10 reps difficulty 8']) {
+    const a = one(t);
+    assert.deepEqual([a.kind, a.weight, a.reps, a.rpe], ['add_set', 60, 10, 8], t);
+  }
+  assert.equal(one('done rpe 8').rpe, 8);
 });

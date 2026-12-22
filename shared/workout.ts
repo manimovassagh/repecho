@@ -15,10 +15,21 @@ export function newWorkout(title: string, routineId: string | null = null, now =
   return { id: uid('w'), title, routine_id: routineId, started_at: now.toISOString(), exercises: [], current: null, last_set: null, log: [] };
 }
 
-export function addExercise(w: Workout, t: ExerciseTemplate, plannedSets?: number, superset: number | null = null): Workout {
-  const ex: WorkoutExercise = { key: uid('e'), template_id: t.id, title: t.title, ex_type: t.type, superset_id: superset, sets: [], planned_sets: plannedSets };
+/** A set planned in a routine (target values); becomes a pending row. */
+export type PlannedSet = Pick<LoggedSet, 'type' | 'weight_kg' | 'reps' | 'duration_seconds' | 'distance_meters'>;
+
+export function addExercise(w: Workout, t: ExerciseTemplate, plan?: number | PlannedSet[], superset: number | null = null): Workout {
+  const sets: LoggedSet[] = Array.isArray(plan)
+    ? plan.map((p) => ({ ...p, id: uid('s'), rpe: null, pending: true }))
+    : [];
+  const planned = Array.isArray(plan) ? plan.filter((p) => p.type !== 'warmup').length || undefined : plan;
+  const ex: WorkoutExercise = { key: uid('e'), template_id: t.id, title: t.title, ex_type: t.type, superset_id: superset, sets, planned_sets: planned };
   return { ...w, exercises: [...w.exercises, ex], current: w.current ?? ex.key };
 }
+
+export const isDone = (s: LoggedSet) => !s.pending;
+export const doneSets = (ex: WorkoutExercise) => ex.sets.filter(isDone);
+export const pendingSets = (ex: WorkoutExercise) => ex.sets.filter((s) => s.pending);
 
 export const isDumbbell = (title: string) => /\bdumbbells?\b/i.test(title);
 
@@ -110,11 +121,101 @@ function ensureExercise(w: Workout, t: ExerciseTemplate): [Workout, WorkoutExerc
 }
 
 function nextPlanned(w: Workout): WorkoutExercise | undefined {
-  return w.exercises.find((e) => e.sets.length === 0) ?? w.exercises[0];
+  return w.exercises.find((e) => pendingSets(e).length) ?? w.exercises.find((e) => e.sets.length === 0) ?? w.exercises[0];
 }
 
 function lastSetOf(ex: WorkoutExercise | undefined): LoggedSet | undefined {
-  return ex?.sets[ex.sets.length - 1];
+  const done = ex ? doneSets(ex) : [];
+  return done[done.length - 1];
+}
+
+/** "1 warm-up + 3 × 8 at 80 kg" for the remaining plan of an exercise. */
+export function planSummary(ex: WorkoutExercise, unit: 'kg' | 'lb'): string {
+  const left = pendingSets(ex);
+  if (!left.length) return '';
+  const warm = left.filter((s) => s.type === 'warmup').length;
+  const work = left.filter((s) => s.type !== 'warmup');
+  const p = work[0] ?? left[0];
+  const n = work.length || left.length;
+  const bits: string[] = [];
+  if (p.reps != null) bits.push(`${n} × ${p.reps}`);
+  else if (p.duration_seconds != null) bits.push(`${n} × ${formatDuration(p.duration_seconds)}`);
+  else bits.push(`${n} set${n === 1 ? '' : 's'}`);
+  if (p.weight_kg) bits.push(`at ${formatWeight(p.weight_kg, unit)}`);
+  return (warm && work.length ? `${warm} warm-up + ` : '') + bits.join(' ');
+}
+
+/** After finishing an exercise's plan, move on to the next exercise with planned sets. */
+function advanceIfComplete(w: Workout, exKey: string, unit: 'kg' | 'lb'): { workout: Workout; note: string } {
+  const ex = findEx(w, exKey);
+  if (!ex || pendingSets(ex).length) return { workout: w, note: '' };
+  const i = w.exercises.findIndex((e) => e.key === exKey);
+  const next = [...w.exercises.slice(i + 1), ...w.exercises.slice(0, i)].find((e) => pendingSets(e).length);
+  if (!next) {
+    const anyPlanned = w.exercises.some((e) => e.planned_sets);
+    return { workout: w, note: anyPlanned ? '. Plan complete! Say "I\'m done" to finish' : '' };
+  }
+  const plan = planSummary(next, unit);
+  return { workout: { ...w, current: next.key }, note: `. Next: ${shortTitle(next.title)}${plan ? `, ${plan}` : ''}` };
+}
+
+interface SetValues {
+  weight_kg?: number | null;
+  reps?: number | null;
+  duration_seconds?: number | null;
+  distance_meters?: number | null;
+  type?: SetType | null;
+  rpe?: number | null;
+}
+
+/** Tick the next `n` planned sets of an exercise, using what was said and the plan for the rest. */
+function completePlanned(w: Workout, ex: WorkoutExercise, vals: SetValues, transcript: string, unit: 'kg' | 'lb', n = 1): ApplyResult {
+  const fail = (message: string): ApplyResult => ({ workout: w, message, ok: false, changed: false });
+  const type = ex.ex_type;
+  let sets = ex.sets;
+  let lastId = '';
+  let done = 0;
+  for (let k = 0; k < n; k++) {
+    const p = sets.find((s) => s.pending);
+    if (!p) break;
+    const prev = [...sets].reverse().find(isDone);
+    const weight = vals.weight_kg ?? p.weight_kg ?? prev?.weight_kg ?? null;
+    const reps = vals.reps ?? p.reps ?? prev?.reps ?? null;
+    const duration = vals.duration_seconds ?? p.duration_seconds ?? prev?.duration_seconds ?? null;
+    if (usesReps(type) && reps == null) return fail(`How many reps? Say e.g. "done, 10 reps".`);
+    if (type === 'weight_reps' && weight == null) return fail(`What weight? Say e.g. "done, 60 kilos".`);
+    if (usesDuration(type) && duration == null) return fail(`How long? Say e.g. "${shortTitle(ex.title).toLowerCase()} 20 minutes".`);
+    const filled: LoggedSet = {
+      ...p,
+      pending: false,
+      type: vals.type ?? p.type,
+      weight_kg: usesWeight(type) || weight != null ? weight : null,
+      reps,
+      duration_seconds: duration,
+      distance_meters: vals.distance_meters ?? p.distance_meters ?? null,
+      rpe: vals.rpe ?? p.rpe ?? null,
+      transcript,
+    };
+    sets = sets.map((s) => (s.id === p.id ? filled : s));
+    lastId = p.id;
+    done++;
+  }
+  if (!done) return fail('No planned set left here');
+  const ex2 = { ...ex, sets };
+  const filled = sets.find((s) => s.id === lastId)!;
+  const w2 = { ...replaceEx(w, ex2), current: ex.key, last_set: { ex: ex.key, set: lastId } };
+  const { workout, note } = advanceIfComplete(w2, ex.key, unit);
+  return { workout, message: summary(ex2, filled, unit, done) + note, ok: true, changed: true };
+}
+
+/** Tick a planned set by tapping it (values exactly as planned). */
+export function completeSetById(w: Workout, exKey: string, setId: string, settings: Settings): ApplyResult {
+  const ex = findEx(w, exKey);
+  const p = ex?.sets.find((s) => s.id === setId && s.pending);
+  if (!ex || !p) return { workout: w, message: '', ok: false, changed: false };
+  // Move the tapped set to the front of the queue, then complete it.
+  const reordered = { ...ex, sets: [...ex.sets.filter((s) => !s.pending), p, ...ex.sets.filter((s) => s.pending && s.id !== setId)] };
+  return completePlanned(replaceEx(w, reordered), reordered, {}, 'tapped', settings.unit);
 }
 
 function replaceEx(w: Workout, ex: WorkoutExercise): Workout {
@@ -146,6 +247,11 @@ export function describeUndo(before: Workout, after: Workout, unit: 'kg' | 'lb')
     if (gone.length) removed.push(`${shortTitle(e.title)} ${describeSet(gone[gone.length - 1], unit)}${gone.length > 1 ? ` ×${gone.length}` : ''}`);
   }
   if (removed.length) return `Removed: ${removed.join('; ')}`;
+  for (const e of before.exercises) {
+    const a = after.exercises.find((x) => x.key === e.key);
+    const reopened = e.sets.filter((s) => !s.pending && a?.sets.find((x) => x.id === s.id)?.pending);
+    if (reopened.length) return `Undone: ${shortTitle(e.title)} set ${setNumber(e, reopened[reopened.length - 1].id)} is open again`;
+  }
   for (const e of before.exercises) {
     const a = after.exercises.find((x) => x.key === e.key);
     const changed = e.sets.find((s) => {
@@ -195,12 +301,20 @@ export function applyAction(w: Workout, a: Action, ctx: ApplyContext): ApplyResu
     }
 
     case 'repeat_last': {
-      const ex = findEx(w, w.last_set?.ex ?? null) ?? findEx(w, w.current);
-      const last = ex && (ex.sets.find((s) => s.id === w.last_set?.set) ?? lastSetOf(ex));
+      const cur = findEx(w, w.current);
+      if (cur && pendingSets(cur).length) {
+        const lastHere = lastSetOf(cur);
+        const vals: SetValues = lastHere
+          ? { weight_kg: lastHere.weight_kg, reps: lastHere.reps, duration_seconds: lastHere.duration_seconds, distance_meters: lastHere.distance_meters, type: lastHere.type === 'warmup' ? 'normal' : lastHere.type, rpe: lastHere.rpe }
+          : {};
+        return completePlanned(w, cur, vals, ctx.transcript, unit, Math.max(1, Math.min(a.count ?? 1, 10)));
+      }
+      const ex = findEx(w, w.last_set?.ex ?? null) ?? cur;
+      const last = ex && (ex.sets.find((s) => s.id === w.last_set?.set && !s.pending) ?? lastSetOf(ex));
       if (!ex || !last) return fail('No set to repeat yet');
       const n = Math.max(1, Math.min(a.count ?? 1, 10));
       const added: LoggedSet[] = Array.from({ length: n }, () => ({ ...last, id: uid('s'), transcript: ctx.transcript }));
-      const ex2 = { ...ex, sets: [...ex.sets, ...added] };
+      const ex2 = { ...ex, sets: [...doneSets(ex), ...added, ...pendingSets(ex)] };
       const lastAdded = added[added.length - 1];
       return {
         workout: { ...replaceEx(w, ex2), current: ex.key, last_set: { ex: ex.key, set: lastAdded.id } },
@@ -208,6 +322,50 @@ export function applyAction(w: Workout, a: Action, ctx: ApplyContext): ApplyResu
         ok: true,
         changed: true,
       };
+    }
+
+    case 'complete_set':
+    case 'complete_exercise':
+    case 'skip_set':
+    case 'skip_exercise': {
+      let w2 = w;
+      let ex: WorkoutExercise | undefined;
+      if (ctx.exercise) [w2, ex] = ensureExercise(w, ctx.exercise);
+      else if (ctx.unresolvedName) return fail(`I don't know the exercise "${ctx.unresolvedName}". Try the name as it is in Hevy.`);
+      else {
+        ex = findEx(w, w.current);
+        // "done" with nothing planned here: use the next exercise that still has a plan.
+        if (!ex || !pendingSets(ex).length) ex = w.exercises.find((e) => pendingSets(e).length) ?? ex;
+      }
+      if (!ex) return fail('Nothing planned yet. Start a routine, or say the set, e.g. "bench 60 kilos 10 reps".');
+      const left = pendingSets(ex);
+
+      if (a.kind === 'skip_set' || a.kind === 'skip_exercise') {
+        if (!left.length) return fail(`No planned sets left for ${shortTitle(ex.title)}`);
+        const drop = new Set((a.kind === 'skip_set' ? left.slice(0, 1) : left).map((s) => s.id));
+        const ex2 = { ...ex, sets: ex.sets.filter((s) => !drop.has(s.id)) };
+        const base = { ...replaceEx(w2, ex2), current: ex.key };
+        const { workout, note } = advanceIfComplete(base, ex.key, unit);
+        const what = a.kind === 'skip_set' ? `Skipped a set of ${shortTitle(ex.title)}` : `Skipped ${shortTitle(ex.title)}`;
+        return { workout, message: what + note, ok: true, changed: true };
+      }
+
+      const vals: SetValues = {
+        weight_kg: weightFor(a, ex, ctx.settings),
+        reps: a.reps != null ? Math.round(a.reps) : null,
+        duration_seconds: a.duration_seconds != null ? Math.round(a.duration_seconds) : null,
+        distance_meters: a.distance_meters != null ? Math.round(a.distance_meters) : null,
+        type: a.set_type ?? null,
+        rpe: clampRpe(a.rpe),
+      };
+      if (!left.length) {
+        const said = vals.weight_kg != null || vals.reps != null || vals.duration_seconds != null || vals.distance_meters != null;
+        if (said) return applyAction(w2, { ...a, kind: 'add_set' }, { ...ctx, exercise: ctx.exercise ?? { id: ex.template_id, title: ex.title, type: ex.ex_type } });
+        if (usesDuration(ex.ex_type)) return fail(`How long? Say e.g. "${shortTitle(ex.title).toLowerCase()} 20 minutes".`);
+        return fail(`Nothing planned for ${shortTitle(ex.title)}. Say the set, e.g. "60 kilos 10 reps".`);
+      }
+      const n = a.kind === 'complete_exercise' ? left.length : Math.max(1, Math.min(a.count ?? 1, left.length));
+      return completePlanned(w2, ex, vals, ctx.transcript, unit, n);
     }
 
     case 'edit_last': {
@@ -234,6 +392,23 @@ export function applyAction(w: Workout, a: Action, ctx: ApplyContext): ApplyResu
         ex = findEx(w, w.current) ?? nextPlanned(w);
         if (!ex) return fail('Which exercise? Say e.g. "bench press, 60 kilos, 10 reps".');
         w2 = { ...w, current: ex.key };
+      }
+      if (pendingSets(ex).length) {
+        return completePlanned(
+          w2,
+          ex,
+          {
+            weight_kg: weightFor(a, ex, ctx.settings),
+            reps: a.reps != null ? Math.round(a.reps) : null,
+            duration_seconds: a.duration_seconds != null ? Math.round(a.duration_seconds) : null,
+            distance_meters: a.distance_meters != null ? Math.round(a.distance_meters) : null,
+            type: a.set_type ?? null,
+            rpe: clampRpe(a.rpe),
+          },
+          ctx.transcript,
+          unit,
+          Math.max(1, Math.min(a.count ?? 1, 10)),
+        );
       }
       const prev = lastSetOf(ex);
       let weight = weightFor(a, ex, ctx.settings);
@@ -313,7 +488,13 @@ export function moveExercise(w: Workout, exKey: string, dir: -1 | 1): Workout {
   return { ...w, exercises: list };
 }
 
+/** Sets actually done (planned-but-open sets don't count). */
 export function totalSets(w: Workout): number {
+  return w.exercises.reduce((n, e) => n + doneSets(e).length, 0);
+}
+
+/** Done + still planned. */
+export function plannedTotal(w: Workout): number {
   return w.exercises.reduce((n, e) => n + e.sets.length, 0);
 }
 
@@ -323,12 +504,13 @@ export function workoutStats(w: Workout, now = Date.now()) {
   let volume = 0;
   for (const e of w.exercises) {
     for (const s of e.sets) {
+      if (s.pending) continue;
       sets++;
       if (s.weight_kg && s.reps && s.type !== 'warmup') volume += s.weight_kg * s.reps;
     }
   }
   const minutes = Math.max(1, Math.round((now - new Date(w.started_at).getTime()) / 60000));
-  return { sets, volume: Math.round(volume), minutes, exercises: w.exercises.filter((e) => e.sets.length).length };
+  return { sets, volume: Math.round(volume), minutes, exercises: w.exercises.filter((e) => doneSets(e).length).length };
 }
 
 export function formatVolume(kg: number, unit: 'kg' | 'lb'): string {

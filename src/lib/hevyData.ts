@@ -15,6 +15,8 @@ export interface RoutineSet {
   weight_kg: number | null;
   reps: number | null;
   duration_seconds?: number | null;
+  distance_meters?: number | null;
+  rep_range?: { start: number | null; end: number | null } | null;
 }
 export interface RoutineExercise {
   index: number;
@@ -33,6 +35,8 @@ export interface Routine {
 
 const WEEK = 7 * 24 * 3600_000;
 const HOUR = 3600_000;
+// v2: routine sets now include distance and rep ranges
+const ROUTINE_CACHE = 'routines2';
 
 async function allPages<T>(path: string, key: string, pageSize: number, maxPages: number): Promise<T[]> {
   const out: T[] = [];
@@ -72,7 +76,7 @@ export async function getTemplates(userId: string, force = false): Promise<Exerc
 }
 
 export async function getRoutines(userId: string, force = false): Promise<Routine[]> {
-  const key = `routines.${userId}`;
+  const key = `${ROUTINE_CACHE}.${userId}`;
   if (!force) {
     const c = cacheGet<Routine[]>(key, HOUR);
     if (c) return c;
@@ -88,7 +92,14 @@ export async function getRoutines(userId: string, force = false): Promise<Routin
       title: e.title,
       exercise_template_id: e.exercise_template_id,
       superset_id: e.superset_id ?? null,
-      sets: (e.sets ?? []).map((s) => ({ type: s.type, weight_kg: s.weight_kg ?? null, reps: s.reps ?? null, duration_seconds: s.duration_seconds ?? null })),
+      sets: (e.sets ?? []).map((s) => ({
+        type: s.type,
+        weight_kg: s.weight_kg ?? null,
+        reps: s.reps ?? null,
+        duration_seconds: s.duration_seconds ?? null,
+        distance_meters: s.distance_meters ?? null,
+        rep_range: s.rep_range ?? null,
+      })),
     })),
   }));
   cacheSet(key, slim);

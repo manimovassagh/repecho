@@ -11,7 +11,9 @@ export const aiAvailable = () => Boolean(process.env.GITHUB_MODELS_TOKEN);
 
 const num = z.number().finite().nullable().catch(null);
 const ActionSchema = z.object({
-  kind: z.enum(['add_set', 'edit_last', 'repeat_last', 'undo', 'switch_exercise', 'next_exercise', 'finish', 'unknown']).catch('unknown'),
+  kind: z
+    .enum(['add_set', 'edit_last', 'repeat_last', 'undo', 'switch_exercise', 'next_exercise', 'finish', 'complete_set', 'complete_exercise', 'skip_set', 'skip_exercise', 'unknown'])
+    .catch('unknown'),
   exercise_id: z.string().nullable().catch(null),
   exercise_name: z.string().nullable().catch(null),
   weight: num,
@@ -38,7 +40,10 @@ kind is one of:
 - undo: delete/remove/scratch the last set.
 - switch_exercise: an exercise is named without numbers ("now squats").
 - next_exercise: "next", "move on".
-- finish: the workout is over.
+- finish: the whole workout is over ("I'm done", "finish workout").
+- complete_set: a PLANNED set was done as planned ("done", "did it", "treadmill done"); fill only numbers that were said ("done, 8" = reps 8).
+- complete_exercise: all planned sets of the exercise are done ("all done", "finished bench").
+- skip_set / skip_exercise: "skip" / "skip this exercise", "skip curls".
 - unknown: nothing workout-related, or impossible to tell.
 
 Rules:
@@ -46,6 +51,7 @@ Rules:
 - unit: "kg" or "lb" as said ("kilos", "pounds", "lbs"); if no unit was said use the default unit.
 - "100 for 5", "100 by 5", "100 x 5" = weight 100, reps 5. "3 sets of 10" = count 3, reps 10.
 - A bare number after "no"/"actually" changes whichever of weight or reps it is closest to in the last set.
+- rpe: "RPE 8", "difficulty 8", "effort 8", "8 out of 10" = rpe 8 (allowed 6–10).
 - set_type: "warm up" = warmup, "drop set" = dropset, "to failure" = failure, otherwise null.
 - If the sentence contains "delete", "remove", "undo", "cancel" or "scratch that", return a single undo and nothing else.
 - If it describes several different sets with different numbers (or sounds like a recording of the app reading sets back), return unknown.

@@ -47,6 +47,7 @@ export function buildHevyWorkout(w: Workout, o: PayloadOptions): HevyWorkoutBody
       end_time: end.toISOString(),
       is_private: o.isPrivate,
       exercises: w.exercises
+        .map((e) => ({ ...e, sets: e.sets.filter((s) => !s.pending) }))
         .filter((e) => e.sets.length > 0)
         .map((e) => ({
           exercise_template_id: e.template_id,
@@ -68,9 +69,9 @@ export function buildHevyWorkout(w: Workout, o: PayloadOptions): HevyWorkoutBody
 /** Problems the user must fix on the review screen before saving. */
 export function payloadProblems(w: Workout): string[] {
   const out: string[] = [];
-  if (!w.exercises.some((e) => e.sets.length)) out.push('No sets logged yet.');
+  if (!w.exercises.some((e) => e.sets.some((s) => !s.pending))) out.push('No sets logged yet.');
   for (const e of w.exercises) {
-    e.sets.forEach((s, i) => {
+    e.sets.filter((s) => !s.pending).forEach((s, i) => {
       const where = `${e.title}, set ${i + 1}`;
       if (usesReps(e.ex_type) && (s.reps == null || s.reps < 0)) out.push(`${where}: reps missing`);
       if (e.ex_type === 'weight_reps' && s.weight_kg == null) out.push(`${where}: weight missing`);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExerciseTemplate, LogEntry, LoggedSet, Settings, Workout } from '../shared/types';
-import { addExercise, applyAction, deleteSet, describeUndo, newWorkout, removeExercise, updateSet, workoutStats } from '../shared/workout';
+import { addExercise, applyAction, completeSetById, deleteSet, describeUndo, newWorkout, planSummary, removeExercise, shortTitle, updateSet, workoutStats, type PlannedSet } from '../shared/workout';
 import { Spinner } from './components';
 import { ApiError, getMe, logout, type Me } from './lib/api';
 import { getRoutines, getTemplates, type Routine } from './lib/hevyData';
@@ -185,11 +185,22 @@ export default function App() {
       const byId = new Map(templates.map((t) => [t.id, t]));
       for (const e of r.exercises) {
         const t = byId.get(e.exercise_template_id) ?? { id: e.exercise_template_id, title: e.title, type: guessType(e.sets) };
-        w = addExercise(w, t, e.sets.filter((s) => s.type !== 'warmup').length || undefined, e.superset_id);
+        const plan: PlannedSet[] = e.sets.map((s) => ({
+          type: (['warmup', 'normal', 'failure', 'dropset'].includes(s.type) ? s.type : 'normal') as PlannedSet['type'],
+          weight_kg: s.weight_kg ?? null,
+          reps: s.reps ?? s.rep_range?.end ?? s.rep_range?.start ?? null,
+          duration_seconds: s.duration_seconds ?? null,
+          distance_meters: s.distance_meters ?? null,
+        }));
+        w = addExercise(w, t, plan.length ? plan : undefined, e.superset_id);
       }
     }
     commit(w, []);
-    setFeedback(null);
+    const first = w.exercises[0];
+    if (first && r) {
+      const plan = planSummary(first, settings.unit);
+      notify(`First: ${shortTitle(first.title)}${plan ? `, ${plan}` : ''}. After each set just say "done".`, true);
+    } else setFeedback(null);
     setScreen('workout');
   };
 
@@ -201,6 +212,23 @@ export default function App() {
       cancelLabel: 'Keep current',
       danger: true,
     });
+
+  const tickSet = (exKey: string, setId: string) => {
+    queue.current = queue.current.then(() => {
+      const w = wRef.current;
+      if (!w) return;
+      const r = completeSetById(w, exKey, setId, settings);
+      if (!r.changed) return;
+      commit(r.workout, [...undoRef.current, w]);
+      notify(r.message, true);
+    });
+  };
+
+  const discardWorkout = () => {
+    commit(null, []);
+    setFeedback(null);
+    setScreen('home');
+  };
 
   const editSet = (exKey: string, setId: string, patch: Partial<LoggedSet>) => mutate((w) => updateSet(w, exKey, setId, patch));
   const delSet = (exKey: string, setId: string) => mutate((w) => deleteSet(w, exKey, setId));
@@ -310,6 +338,8 @@ export default function App() {
           })
         }
         onEditSet={editSet}
+        onTickSet={tickSet}
+        onDiscard={discardWorkout}
         onDeleteSet={delSet}
         onRemoveExercise={(k) => mutate((w) => removeExercise(w, k))}
         onHome={() => setScreen('home')}

@@ -23,7 +23,7 @@ const FILLER = new Set([
   'i', 'did', 'just', 'do', 'done', 'please', 'log', 'logged', 'add', 'record', 'with', 'at', 'for', 'and', 'of',
   'on', 'set', 'sets', 'a', 'an', 'the', 'then', 'ok', 'okay', 'um', 'uh', 'so', 'that', 'was', 'it', 'got', 'now',
   'next', 'up', 'to', 'by', 'x', 'times', 'make', 'let', 'lets', "let's", 'go', 'start', 'starting', 'doing', 'weight',
-  'reps', 'rep', 'like', 'yeah', 'hey', 'is', 'were', 'more',
+  'reps', 'rep', 'like', 'yeah', 'hey', 'is', 'were', 'more', 'only',
 ]);
 
 function clean(text: string): string {
@@ -31,6 +31,10 @@ function clean(text: string): string {
     text
       .toLowerCase()
       .replace(/\b(one|1|single)[ -](arm|leg|hand)(ed)?\b/g, 'single $2')
+      // RPE / difficulty, incl. how speech recognition spells it.
+      .replace(/\b(r\.? ?p\.? ?e|rp|r p|are pee|our pee|arpi|rpe of|difficulty|effort|intensity|exertion|hardness)\b( (of|was|is|at))?/g, 'rpe')
+      .replace(/\b(\d+(?:\.\d+)?|[a-z]+) out of (ten|10)\b/g, 'rpe $1')
+      .replace(/\btread ?mill\b/g, 'treadmill')
       // Common speech-recognition spellings of set types.
       .replace(/\b(warm|worm|wom|warn|form)[ -]?(up|ups|app|op)\b/g, 'warm up')
       .replace(/\bwarmup(s)?\b/g, 'warm up')
@@ -51,7 +55,11 @@ function clean(text: string): string {
 const UNDO = /^(undo( that| last( set)?)?|scratch that|delete (that|the last|last)( set| one| 1)?|remove (that|the last|last)( set| one| 1)?|cancel( that| last)?|take that back|oops)$/;
 /** A delete/undo word anywhere means: don't log anything new ("bench 20 kg 20 reps delete"). */
 const UNDO_ANYWHERE = /\b(undo|delete|deleted|remove|scratch that|cancel|cancel that|take that back|never ?mind|wrong one)\b/;
-const FINISH = /^(finish(ed)?|i'?m done|im done|done|end|stop|that'?s it)( (the |my )?(workout|session|training))?( for today)?$|^(finish|end|save) (the |my )?(workout|session)$|^(workout|session) (done|finished|over)$/;
+// "done" alone means "set done" (plan-first). Finishing the workout needs "I'm done", "finish workout", ...
+const FINISH = /^(finish|i'?m done|im done|i am done|i am finished|i'?m finished|we'?re done|end|stop|that'?s it|done for today)( (the |my )?(workout|session|training))?( for today)?$|^(finish|end|save|done with) (the |my )?(workout|session|training)$|^(workout|session|training) (done|finished|over|complete)$/;
+const SKIP = /^skip(?: (?:this|that|the|next|a))?(?<what> set| 1| one| exercise| (?!set\b|1\b|one\b|exercise\b).+)?$/;
+const ALL_DONE = /^(?:all (?:sets )?(?:done|finished|complete)|(?:finished|completed) (?<c>[a-z][a-z ]*)|(?:done|finished) (?:with )?(?:all|everything|all sets)|(?:done|finished) with (?<a>.+)|(?<b>.+?) all (?:sets )?(?:done|finished|complete))$/;
+const DONE_WORD = /\b(done|did it|check|checked|completed?|finished|got it)\b/;
 const REPEAT = /^(?:same(?: (?:again|one|thing|weight|as (?:before|last(?: time| set)?)|set))*|repeat(?: (?:that|it|last(?: set)?|the last(?: set)?))?|again|1 more(?: set)?|another(?: (?:1|set))?|(?:do it|log it|that) again)(?: (?<n>\d+|twice)(?: more)?(?: times| sets)?)?$/;
 const NEXT = /^(next( exercise| one)?|move on|moving on|go to (the )?next( exercise)?)$/;
 const CORRECTION = /^(no|nope|wait|sorry|actually|correction|correct that|i meant|i mean|change (that|it|the last( set)?) to|make (that|it) (be )?|that was|it was|should be|should have been)\b\s*(.*)$/;
@@ -161,6 +169,35 @@ export function parseLocal(text: string, ctx: LocalParseContext): LocalParseResu
   if (FINISH.test(s)) return { actions: [{ kind: 'finish' }], confident: true };
   if (NEXT.test(s)) return { actions: [{ kind: 'next_exercise' }], confident: true };
 
+  const skip = SKIP.exec(s);
+  if (skip) {
+    const what = (skip.groups?.what ?? '').trim();
+    if (!what || what === 'set' || what === '1' || what === 'one') return { actions: [{ kind: 'skip_set' }], confident: true };
+    if (what === 'exercise') return { actions: [{ kind: 'skip_exercise' }], confident: true };
+    return { actions: [{ kind: 'skip_exercise', exercise_name: what.replace(/^(the|this) /, '') }], confident: true };
+  }
+
+  const all = ALL_DONE.exec(s);
+  if (all) {
+    const name = (all.groups?.a ?? all.groups?.b ?? all.groups?.c ?? '').replace(/^(the|this|that|it|my) ?/, '').replace(/ ?(exercise|sets?)$/, '').trim();
+    return { actions: [{ kind: 'complete_exercise', exercise_name: name || null }], confident: true };
+  }
+
+  // "done", "done, 8", "done 65 kilos", "treadmill done", "done, warm up", "done rpe 8"
+  if (DONE_WORD.test(s)) {
+    const rest = s.replace(DONE_WORD, ' ').replace(/\b(set|that|it|this one|the set)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!rest) return { actions: [{ kind: 'complete_set' }], confident: true };
+    const inner = parseLocal(rest, ctx);
+    const a = inner.actions[0];
+    if (inner.actions.length === 1 && a) {
+      if (a.kind === 'add_set' || a.kind === 'switch_exercise' || a.kind === 'edit_last') {
+        // A bare number after "done" is the reps ("done, 8").
+        return { actions: [{ ...a, kind: 'complete_set' }], confident: a.kind !== 'add_set' || inner.confident || a.reps != null };
+      }
+    }
+    return { actions: [{ kind: 'complete_set' }], confident: false };
+  }
+
   const rep = REPEAT.exec(s);
   if (rep) {
     const g = rep.groups?.n;
@@ -224,9 +261,9 @@ export function parseLocal(text: string, ctx: LocalParseContext): LocalParseResu
   if (n.bodyweight && weight === null) weight = 0;
 
   const hasNumbers = weight !== null || reps !== null || n.duration !== null || n.distance !== null;
-  // Only a set type ("warm up", "drop set", "to failure"): it describes the set just logged.
-  if (!hasNumbers && type && !exercise && n.count === null) {
-    return { actions: [{ kind: 'edit_last', set_type: type }], confident: true };
+  // Only a set type ("warm up", "drop set", "to failure") or an RPE ("rpe 9"): it describes the set just logged.
+  if (!hasNumbers && (type || n.rpe != null) && !exercise && n.count === null) {
+    return { actions: [{ kind: 'edit_last', set_type: type, rpe: n.rpe }], confident: true };
   }
   if (!hasNumbers) {
     if (exercise && !type && n.count === null) {
