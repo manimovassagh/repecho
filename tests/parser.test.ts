@@ -112,3 +112,25 @@ test('several sets in one utterance are refused, not merged (report bug 2)', () 
   // a single set with both numbers still works
   assert.equal(parseLocal('bench 60 kg 10 reps', ctx).actions[0].kind, 'add_set');
 });
+
+test('warm-up phrasings, incl. common misrecognitions (manual test report)', () => {
+  for (const t of ['bench press warm up 20 kilos 12 reps', 'warm-up bench press 20 kg 12 reps', 'bench press 20 kilos 12 reps warmup',
+    'worm up 20 kilos 12 reps', 'warm app 20 kg 12 reps', 'bench press 20 kg 12 reps warm-up set', 'warming up set 20 kilos 12']) {
+    const a = one(t);
+    assert.equal(a.kind, 'add_set', t);
+    assert.equal(a.set_type, 'warmup', t);
+    assert.equal(a.weight, 20, t);
+    assert.equal(a.reps, 12, t);
+    assert.ok(a.exercise_name === null || a.exercise_name === 'bench press', `${t} → ${a.exercise_name}`);
+  }
+});
+
+test('a set type on its own changes the last set', () => {
+  for (const [t, type] of [['warm up', 'warmup'], ['Warm-up.', 'warmup'], ['warmup set', 'warmup'], ['worm up', 'warmup'],
+    ['drop set', 'dropset'], ['dropped set', 'dropset'], ['to failure', 'failure'], ['that was a warm up', 'warmup']] as const) {
+    const a = one(t);
+    assert.equal(a.kind, 'edit_last', t);
+    assert.equal(a.set_type, type, t);
+    assert.equal(a.confident, true, t);
+  }
+});
