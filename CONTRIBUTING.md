@@ -61,3 +61,9 @@ See [README → Deployment](README.md#deployment).
 | `shared/` | Pure logic shared by UI, API and tests: parser, exercise matcher, workout state, Hevy payload |
 | `api/` | Vercel functions: `auth/*`, `me`, `hevy` (allow-listed proxy), `parse` (optional AI fallback) |
 | `tests/` | `node:test` suites (`npm test`) |
+
+## Dependencies
+
+Automatic dependency PRs (Dependabot) are switched off to keep the PR list quiet. Dependencies are
+updated by hand, all together in one `chore(deps): …` PR (`npm outdated`, then `npm update` /
+`npm install pkg@latest`), with the tests and build passing.

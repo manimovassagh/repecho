@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
-- Contribution guide, release workflow (tag → GitHub Release), PR and issue templates, Dependabot.
+- Contribution guide, release workflow (tag → GitHub Release), PR and issue templates.
 
 ## [0.1.0] - 2026-12-21
 
