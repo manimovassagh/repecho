@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { matchExercises } from '../shared/exerciseMatch';
 import type { ExerciseTemplate, LoggedSet, SetType, Unit } from '../shared/types';
 import { SET_TYPES } from '../shared/types';
-import { LB_TO_KG, describeSet, usesDuration, usesReps, usesWeight } from '../shared/workout';
+import { LB_TO_KG, formatDuration, formatWeight, usesDuration, usesReps, usesWeight } from '../shared/workout';
+import { Icon } from './ui';
 import { abortListening, listen, speechSupported, type Listener } from './lib/speech';
 
 export function Spinner() {
@@ -152,7 +153,7 @@ export function TextCommand({ onText, busy }: { onText: (t: string) => void; bus
         autoCorrect="off"
         aria-label="Type a set"
       />
-      <button type="submit" disabled={busy || !v.trim()}>
+      <button type="submit" className="btn" disabled={busy || !v.trim()}>
         Log
       </button>
     </form>
@@ -224,12 +225,12 @@ export function SetEditor(props: {
       </div>
       {s.transcript && <div className="transcript">“{s.transcript}”</div>}
       <div className="row end">
-        <button type="button" className="danger ghost" onClick={props.onDelete}>
-          Delete set
+        <button type="button" className="btn danger-quiet small" onClick={props.onDelete}>
+          <Icon name="trash" size={16} /> Delete
         </button>
         {props.onClose && (
-          <button type="button" className="ghost" onClick={props.onClose}>
-            Done
+          <button type="button" className="btn small" onClick={props.onClose}>
+            <Icon name="check" size={16} /> Done
           </button>
         )}
       </div>
@@ -239,10 +240,26 @@ export function SetEditor(props: {
 
 export function SetLine({ set, index, unit, active, onClick }: { set: LoggedSet; index: number; unit: Unit; active?: boolean; onClick?: () => void }) {
   const badge = set.type === 'warmup' ? 'W' : set.type === 'dropset' ? 'D' : set.type === 'failure' ? 'F' : String(index);
+  const weight = set.weight_kg == null ? null : set.weight_kg === 0 ? 'BW' : formatWeight(set.weight_kg, unit);
+  const parts: string[] = [];
+  if (weight) parts.push(weight);
+  if (set.reps != null) parts.push(`${set.reps}`);
   return (
-    <button type="button" className={`setline ${active ? 'active' : ''}`} onClick={onClick}>
+    <button type="button" className={`setline ${active ? 'active' : ''}`} onClick={onClick} aria-label="Edit set">
       <span className={`badge t-${set.type}`}>{badge}</span>
-      <span>{describeSet({ ...set, type: 'normal' }, unit) || '—'}</span>
+      <span className="val">
+        {weight}
+        {weight && set.reps != null && <em>×</em>}
+        {set.reps != null && `${set.reps}`}
+        {set.duration_seconds != null && `${weight || set.reps != null ? ' · ' : ''}${formatDuration(set.duration_seconds)}`}
+        {set.distance_meters != null && ` · ${set.distance_meters} m`}
+        {!parts.length && set.duration_seconds == null && set.distance_meters == null && '—'}
+      </span>
+      <span className="tags">
+        {set.rpe != null && <span className="tag">RPE {set.rpe}</span>}
+        {set.type === 'failure' && <span className="tag">Failure</span>}
+        {set.type === 'dropset' && <span className="tag">Drop</span>}
+      </span>
     </button>
   );
 }
@@ -259,8 +276,8 @@ export function ExercisePicker({ templates, onPick, onClose }: { templates: Exer
     <div className="sheet" role="dialog" aria-label="Add exercise">
       <div className="sheet-head">
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search exercises" aria-label="Search exercises" />
-        <button className="ghost" onClick={onClose}>
-          Close
+        <button className="icon-btn" onClick={onClose} aria-label="Close">
+          <Icon name="close" />
         </button>
       </div>
       {!templates.length && <p className="hint">Your exercise list is still loading…</p>}
@@ -268,25 +285,14 @@ export function ExercisePicker({ templates, onPick, onClose }: { templates: Exer
         {results.map((t) => (
           <li key={t.id}>
             <button onClick={() => onPick(t)}>
-              {t.title}
-              {t.is_custom && <small> · custom</small>}
+              <Icon name="dumbbell" size={18} />
+              <span>{t.title}</span>
+              {t.is_custom && <small>custom</small>}
             </button>
           </li>
         ))}
       </ul>
     </div>
-  );
-}
-
-export function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="toggle">
-      <span>
-        {label}
-        {hint && <small>{hint}</small>}
-      </span>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-    </label>
   );
 }
 

@@ -1,5 +1,6 @@
 import type { Settings } from '../../shared/types';
-import { Credits, Toggle } from '../components';
+import { Credits } from '../components';
+import { Icon, Switch } from '../ui';
 
 export function SettingsView(props: {
   settings: Settings;
@@ -14,50 +15,76 @@ export function SettingsView(props: {
   const set = (patch: Partial<Settings>) => props.onChange({ ...s, ...patch });
   return (
     <main className="screen settings">
-      <header className="bar">
-        <button className="ghost" onClick={props.onBack}>
-          ‹ Back
+      <header className="topbar">
+        <button className="icon-btn" onClick={props.onBack} aria-label="Back">
+          <Icon name="back" size={22} />
         </button>
         <div className="title">
           <b>Settings</b>
         </div>
-        <span />
+        <span className="icon-btn-spacer" />
       </header>
 
-      <div className="field">
-        <span>Default weight unit (when you don't say one)</span>
-        <div className="seg">
-          {(['kg', 'lb'] as const).map((u) => (
-            <button key={u} className={s.unit === u ? 'sel' : ''} onClick={() => set({ unit: u })}>
-              {u}
-            </button>
-          ))}
+      <h2 className="section">Logging</h2>
+      <section className="group">
+        <div className="row-item">
+          <span className="row-text">
+            <span>Weight unit</span>
+            <small>Used when you don't say one</small>
+          </span>
+          <div className="seg" role="radiogroup" aria-label="Weight unit">
+            {(['kg', 'lb'] as const).map((u) => (
+              <button key={u} role="radio" aria-checked={s.unit === u} className={s.unit === u ? 'sel' : ''} onClick={() => set({ unit: u })}>
+                {u}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-      <Toggle
-        label="Dumbbell weight = both dumbbells"
-        hint='Say the weight of one dumbbell ("20 kilos"), log the total (40 kg) for dumbbell exercises.'
-        checked={s.dumbbellTotal}
-        onChange={(v) => set({ dumbbellTotal: v })}
-      />
-      <Toggle label="Speak confirmations" hint="Hear what was logged, without looking at the screen." checked={s.voiceFeedback} onChange={(v) => set({ voiceFeedback: v })} />
-      <Toggle label="Keep screen on during workouts" checked={s.keepAwake} onChange={(v) => set({ keepAwake: v })} />
+        <Switch
+          label="Dumbbell weight = both dumbbells"
+          hint='Say one dumbbell ("20 kilos"), log the total (40 kg)'
+          checked={s.dumbbellTotal}
+          onChange={(v) => set({ dumbbellTotal: v })}
+        />
+      </section>
 
-      <div className="stack">
-        <button className="ghost" onClick={props.onHelp}>
-          Show the quick guide again
+      <h2 className="section">During a workout</h2>
+      <section className="group">
+        <Switch label="Speak confirmations" hint="Hear what was logged without looking" checked={s.voiceFeedback} onChange={(v) => set({ voiceFeedback: v })} />
+        <Switch label="Keep screen on" checked={s.keepAwake} onChange={(v) => set({ keepAwake: v })} />
+      </section>
+
+      <h2 className="section">Account</h2>
+      <section className="group">
+        <button className="row-item action" onClick={props.onHelp}>
+          <Icon name="help" />
+          <span className="row-text">
+            <span>Show the quick guide</span>
+          </span>
+          <Icon name="chevron" />
         </button>
-        <button className="ghost" onClick={props.onRefresh}>
-          Reload exercises &amp; routines from Hevy
+        <button className="row-item action" onClick={props.onRefresh}>
+          <Icon name="refresh" />
+          <span className="row-text">
+            <span>Reload exercises & routines</span>
+            <small>After changing them in Hevy</small>
+          </span>
+          <Icon name="chevron" />
         </button>
-        <button className="danger ghost" onClick={props.onLogout}>
-          Disconnect Hevy ({props.name})
+        <button className="row-item action danger" onClick={props.onLogout}>
+          <Icon name="logout" />
+          <span className="row-text">
+            <span>Disconnect Hevy</span>
+            <small>Signed in as {props.name}</small>
+          </span>
         </button>
-      </div>
+      </section>
+
       <p className="hint small">
-        Privacy: RepEcho has no database. Speech is turned into text by your browser's own speech service (Google in Chrome, Apple in Safari). Your Hevy login is kept in an encrypted cookie; your current workout is stored on this device until
-        you save it. If enabled, sentences the built-in rules can't understand are sent to GitHub Models (an AI service) to be
-        interpreted; RepEcho stores none of it. Your Hevy data is never sold or used to train models.
+        Privacy: RepEcho has no database. Speech is turned into text by your browser's own speech service (Google in Chrome, Apple in
+        Safari). Your Hevy login is kept in an encrypted cookie; your current workout is stored on this device until you save it. If
+        enabled, sentences the built-in rules can't understand are sent to GitHub Models (an AI service) to be interpreted; RepEcho stores
+        none of it. Your Hevy data is never sold or used to train models.
       </p>
       <Credits />
     </main>

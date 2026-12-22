@@ -109,7 +109,7 @@ export function WorkoutView(props: {
                   {e.sets.length}
                   {target ? `/${target}` : ''}
                 </span>
-                {e.sets.length === 0 && (
+                {e.sets.length === 0 && !e.planned_sets && (
                   <button
                     className="icon-btn small"
                     onClick={async (ev) => {
