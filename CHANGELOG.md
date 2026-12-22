@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to RepEcho are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+- Contribution guide, release workflow (tag → GitHub Release), PR and issue templates, Dependabot.
+
+## [0.1.0] - 2026-12-21
+
+First deployed version.
+
+### Added
+- Connect a Hevy account with OAuth; tokens in an encrypted cookie, automatic refresh.
+- Log sets by voice (hold-to-talk or tap) or text: weight/reps, kg/lb, warm-up, drop set,
+  failure, RPE, "3 sets of 10", bodyweight and timed exercises.
+- Corrections and control: "same again", "no, 9", "undo", "next exercise", "I'm done".
+- Fuzzy exercise matching against the user's own Hevy exercises (incl. custom), routine-aware.
+- Start from a Hevy routine or an empty workout; workout is kept on the device until saved.
+- Review screen with editable sets, then one `POST /v1/workouts` to Hevy.
+- Settings: default unit, dumbbell weight as total of both, spoken confirmations, keep screen on.
+- Optional AI fallback for unclear sentences via GitHub Models.
+- PWA (installable, offline shell), CI with tests, build and automatic production deploy.
+
+### Fixed
+- The mic no longer records the app's own spoken confirmations.
+- "delete"/"cancel" in a sentence never logs a set; several sets in one sentence are refused.
+- Undo can no longer race a voice result; it now says what it removed.
+- Routine cards no longer overflow on narrow screens.
+
+[Unreleased]: https://github.com/manimovassagh/repecho/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/manimovassagh/repecho/releases/tag/v0.1.0

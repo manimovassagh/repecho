@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in RepEcho doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw (copy on-screen messages exactly).
+    validations:
+      required: true
+  - type: textarea
+    id: said
+    attributes:
+      label: What did you say or type?
+      description: The exact sentence(s), and what RepEcho showed under "Heard".
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: e.g. iPhone 15, Safari 18 / Pixel 8, Chrome 131
+    validations:
+      required: true
+  - type: dropdown
+    id: input
+    attributes:
+      label: Input method
+      options: [Microphone (hold), Microphone (tap), Text box, Not relevant]
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots or console errors. Never include tokens, cookies or passwords.

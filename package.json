@@ -2,6 +2,25 @@
   "name": "repecho",
   "private": true,
   "version": "0.1.0",
+  "description": "Log your gym sets by voice and save the workout straight to Hevy.",
+  "homepage": "https://repecho.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/manimovassagh/repecho.git"
+  },
+  "bugs": {
+    "url": "https://github.com/manimovassagh/repecho/issues"
+  },
+  "author": "ManiS (https://github.com/manimovassagh)",
+  "keywords": [
+    "hevy",
+    "workout",
+    "voice",
+    "speech-recognition",
+    "pwa",
+    "fitness",
+    "hevy-labs"
+  ],
   "type": "module",
   "engines": {
     "node": ">=20"
