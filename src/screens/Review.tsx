@@ -85,7 +85,20 @@ export function Review(props: {
         <Switch label="Private workout" hint="Only you can see it in Hevy" checked={isPrivate} onChange={setPrivate} />
       </section>
 
+      {(() => {
+        const open = w.exercises.reduce((n, e) => n + e.sets.filter((s) => s.pending).length, 0);
+        return open ? (
+          <div className="notice info">
+            <Icon name="list" />
+            <span>
+              {open} planned set{open === 1 ? '' : 's'} not done. {open === 1 ? 'It is' : 'They are'} not saved to Hevy.
+            </span>
+          </div>
+        ) : null;
+      })()}
+
       {w.exercises
+        .map((e) => ({ ...e, sets: e.sets.filter((s) => !s.pending) }))
         .filter((e) => e.sets.length)
         .map((e) => (
           <article key={e.key} className="exercise review-ex">

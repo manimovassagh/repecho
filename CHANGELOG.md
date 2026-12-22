@@ -7,10 +7,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Plan-first logging**: a routine's sets appear as a plan. Say "done" (or tap a planned set) to
+  tick the next one as planned; "done, 8" or "85 kilos 6 reps" ticks it with other numbers;
+  "all done", "skip", "skip this exercise". RepEcho moves on to the next exercise and says what's next.
+  Only completed sets are saved to Hevy.
+- "treadmill done" and other cardio/timed exercises from a routine; a clear prompt when no time is planned.
+- RPE: pick it in the set editor, or say "RPE 8", "difficulty 8", "effort 8" or "8 out of 10"
+  (also on its own, for the last set).
+- Discard a workout directly from the workout screen.
 - Contribution guide, release workflow (tag → GitHub Release), PR and issue templates.
 - Workout summary (duration, sets, volume) on the review and "Saved" screens.
 
 ### Changed
+- "done" on its own now means "set done". Finish the workout with "I'm done" or "finish workout".
 - New visual design: consistent icons, depth and motion, larger tabular numbers, progress bar,
   clearer feedback card, routines first on the home screen, grouped settings with switches.
 - Confirmations (discard workout, start a new one, disconnect) use an in-app sheet instead of the

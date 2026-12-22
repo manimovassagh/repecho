@@ -6,8 +6,10 @@
 **Log your gym sets by voice. They land in Hevy.**
 
 RepEcho is a phone-first web app for lifters who don't want to look at a screen between sets.
-Say *"bench press, 60 kilos, 10 reps"*, *"same again"* or *"no, 9"*. When you finish, check the
-workout and it is saved to your [Hevy](https://www.hevyapp.com) account through the official Hevy API.
+Start one of your Hevy routines and, after each set, just say *"done"*. Did something different?
+Say *"done, 8"* or *"85 kilos, 6 reps"*. No routine? Say *"bench press, 60 kilos, 10 reps"*.
+When you finish, check the workout and it is saved to your [Hevy](https://www.hevyapp.com)
+account through the official Hevy API.
 
 Built for [Hevy Labs](https://www.hevyapp.com/labs/) (Utility) by [ManiS](https://github.com/manimovassagh).
 Not affiliated with Hevy.
@@ -15,6 +17,7 @@ Not affiliated with Hevy.
 <p align="center">
   <img src="docs/screenshots/connect.png" alt="Connect screen" width="200">
   <img src="docs/screenshots/home.png" alt="Pick a routine" width="200">
+  <img src="docs/screenshots/plan.png" alt="Routine plan: say done after each set" width="200">
   <img src="docs/screenshots/workout.png" alt="Logging sets by voice" width="200">
   <img src="docs/screenshots/review.png" alt="Review before saving to Hevy" width="200">
   <img src="docs/screenshots/done.png" alt="Saved to Hevy" width="200">
@@ -24,26 +27,34 @@ Not affiliated with Hevy.
 
 1. Open **https://repecho.vercel.app** on your phone (Chrome on Android, Safari on iPhone).
 2. Tap **Connect Hevy** and allow access. Works with free and Pro Hevy accounts.
-3. Start one of your **routines** (or an empty workout).
-4. After a set, **hold the mic** and say it, e.g. *"bench press, 60 kilos, 10 reps"*.
-   You see and hear what was logged. No mic? Type the same sentence in the box below it.
+3. Start one of your **routines**. Its sets appear as a plan.
+4. After a set, **hold the mic** and say *"done"* (or tap the planned set). Different numbers?
+   Say *"done, 8"* or *"85 kilos 6 reps"*. You see and hear what was logged.
+   No mic? Type the same words in the box below it. Without a routine, say the whole set:
+   *"bench press, 60 kilos, 10 reps"*.
 5. Say *"I'm done"*, check the review screen, tap **Save to Hevy**. The workout is in Hevy.
 
 ### What you can say
 
 | Say | Does |
 | --- | --- |
+| "done", "did it", "check" | tick the next planned set from your routine as planned |
+| "done, 8" / "done, 65 kilos" / "85 kilos 6 reps" | tick the next planned set with what you actually did |
+| "all done", "finished bench" | tick all remaining planned sets of the exercise |
+| "skip", "skip this exercise", "skip curls" | drop a planned set / exercise (not saved) |
+| "treadmill done", "treadmill 20 minutes" | timed / cardio exercises |
 | "squats 100 for 5", "deadlift 140 x 3" | log a set (weight, reps) |
 | "12 reps" / "65 kilos" | log a set for the current exercise, reusing the other number |
 | "same again", "one more", "same again twice" | repeat the last set |
 | "no, 9" / "make that 62.5" | correct the last set (reps or weight, whichever is closer) |
 | "undo", "delete that" | take back the last change (it tells you what it removed) |
-| "warm up 40 kilos 10", "drop set …", "… to failure", "RPE 8" | set type / RPE |
+| "warm up 40 kilos 10", "drop set …", "… to failure" | set type (said alone, it changes the last set) |
+| "RPE 8", "difficulty 8", "8 out of 10" | RPE (said alone, it changes the last set) |
 | "3 sets of 10 at 50 kilos" | several identical sets |
 | "pull ups bodyweight 8", "plank 60 seconds" | bodyweight / timed exercises |
 | "now lat pulldown", "next exercise" | switch exercise |
 | "200 pounds 5 reps" | pounds are converted to kg for Hevy |
-| "I'm done" | go to the review screen |
+| "I'm done", "finish workout" | go to the review screen |
 
 A sentence that contains "delete" or "cancel" never logs a set, and a sentence that describes
 several different sets is refused, so a misheard sentence can't silently add wrong data.

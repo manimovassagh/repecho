@@ -118,3 +118,61 @@ test('feedback numbering skips warm-ups like the list does, and undo says what i
   const e = applyAction(before, { kind: 'edit_last', reps: 8 }, { settings: S, transcript: '', exercise: null });
   assert.equal(describeUndo(e.workout, before, 'kg'), 'Undid change: Bench Press back to 60 kg, 10 reps');
 });
+
+test('plan-first: routine sets are ticked with "done", corrected, skipped and auto-advance', async () => {
+  const { addExercise: add, applyAction: apply, totalSets, completeSetById } = await import('../shared/workout.js');
+  const { buildHevyWorkout: build } = await import('../shared/hevyPayload.js');
+  const curl = byTitle('Bicep Curl (Dumbbell)');
+  let w = newWorkout('Push', 'r1', new Date('2026-12-01T10:00:00Z'));
+  w = add(w, bench, [
+    { type: 'warmup', weight_kg: 40, reps: 10, duration_seconds: null, distance_meters: null },
+    { type: 'normal', weight_kg: 80, reps: 8, duration_seconds: null, distance_meters: null },
+    { type: 'normal', weight_kg: 80, reps: 8, duration_seconds: null, distance_meters: null },
+  ]);
+  w = add(w, curl, [
+    { type: 'normal', weight_kg: 12, reps: 12, duration_seconds: null, distance_meters: null },
+    { type: 'normal', weight_kg: 12, reps: 12, duration_seconds: null, distance_meters: null },
+  ]);
+  const go = (a: Action) => {
+    const r = apply(w, a, { settings: S, transcript: 't', exercise: null });
+    w = r.workout;
+    return r;
+  };
+  assert.equal(totalSets(w), 0, 'planned sets are not done');
+  assert.equal(go({ kind: 'complete_set' }).message, 'Bench Press: 40 kg, 10 reps, warm-up');
+  assert.equal(go({ kind: 'complete_set', reps: 7 }).message, 'Bench Press: 80 kg, 7 reps — set 1');
+  assert.equal(go({ kind: 'add_set', weight: 85, unit: 'kg', reps: 6 }).message, 'Bench Press: 85 kg, 6 reps — set 2. Next: Bicep Curl (Dumbbell), 2 × 12 at 12 kg');
+  assert.equal(w.current, w.exercises[1].key, 'auto-advanced');
+  assert.equal(go({ kind: 'repeat_last' }).message.startsWith('Bicep Curl (Dumbbell): 12 kg, 12 reps — set 1'), true);
+  const skipped = go({ kind: 'skip_set' });
+  assert.match(skipped.message, /^Skipped a set of Bicep Curl \(Dumbbell\)\. Plan complete/);
+  assert.equal(totalSets(w), 4);
+  const body = build(w, { title: 'Push', description: '', isPrivate: false, endTime: new Date('2026-12-01T11:00:00Z') });
+  assert.deepEqual(body.workout.exercises.map((e) => e.sets.map((s) => [s.type, s.weight_kg, s.reps])), [
+    [['warmup', 40, 10], ['normal', 80, 7], ['normal', 85, 6]],
+    [['normal', 12, 12]],
+  ]);
+  // tapping a planned row ticks it as planned
+  let w2 = add(newWorkout('x'), bench, [{ type: 'normal', weight_kg: 70, reps: 5, duration_seconds: null, distance_meters: null }]);
+  const r = completeSetById(w2, w2.exercises[0].key, w2.exercises[0].sets[0].id, S);
+  assert.equal(r.ok, true);
+  assert.equal(r.workout.exercises[0].sets[0].pending, false);
+  w2 = r.workout;
+  assert.equal(totalSets(w2), 1);
+});
+
+test('plan-first: "all done" ticks the rest; "done" without a plan explains what to say', async () => {
+  const { addExercise: add, applyAction: apply } = await import('../shared/workout.js');
+  const treadmill = { id: 'TM', title: 'Treadmill', type: 'distance_duration' };
+  let w = add(newWorkout('x'), bench, [1, 2, 3].map(() => ({ type: 'normal' as const, weight_kg: 60, reps: 10, duration_seconds: null, distance_meters: null })));
+  const r = apply(w, { kind: 'complete_exercise' }, { settings: S, transcript: '', exercise: null });
+  assert.equal(r.workout.exercises[0].sets.filter((s) => !s.pending).length, 3);
+  assert.match(r.message, /×3 sets/);
+  w = newWorkout('y');
+  const t = apply(w, { kind: 'complete_set' }, { settings: S, transcript: 'treadmill done', exercise: treadmill });
+  assert.equal(t.ok, false);
+  assert.equal(t.message, 'How long? Say e.g. "treadmill 20 minutes".');
+  const t2 = apply(t.workout, { kind: 'complete_set', duration_seconds: 1200 }, { settings: S, transcript: '', exercise: treadmill });
+  assert.equal(t2.ok, true, t2.message);
+  assert.equal(t2.workout.exercises[0].sets[0].duration_seconds, 1200);
+});
