@@ -316,3 +316,22 @@ export function moveExercise(w: Workout, exKey: string, dir: -1 | 1): Workout {
 export function totalSets(w: Workout): number {
   return w.exercises.reduce((n, e) => n + e.sets.length, 0);
 }
+
+/** Duration in minutes, total sets and volume (kg × reps) for summaries. */
+export function workoutStats(w: Workout, now = Date.now()) {
+  let sets = 0;
+  let volume = 0;
+  for (const e of w.exercises) {
+    for (const s of e.sets) {
+      sets++;
+      if (s.weight_kg && s.reps && s.type !== 'warmup') volume += s.weight_kg * s.reps;
+    }
+  }
+  const minutes = Math.max(1, Math.round((now - new Date(w.started_at).getTime()) / 60000));
+  return { sets, volume: Math.round(volume), minutes, exercises: w.exercises.filter((e) => e.sets.length).length };
+}
+
+export function formatVolume(kg: number, unit: 'kg' | 'lb'): string {
+  const v = unit === 'lb' ? kg / LB_TO_KG : kg;
+  return v >= 10000 ? `${(v / 1000).toFixed(1)}k ${unit}` : `${Math.round(v).toLocaleString('en-US')} ${unit}`;
+}

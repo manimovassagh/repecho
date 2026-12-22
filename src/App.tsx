@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExerciseTemplate, LogEntry, LoggedSet, Settings, Workout } from '../shared/types';
-import { addExercise, applyAction, deleteSet, describeUndo, newWorkout, removeExercise, updateSet } from '../shared/workout';
+import { addExercise, applyAction, deleteSet, describeUndo, newWorkout, removeExercise, updateSet, workoutStats } from '../shared/workout';
 import { Spinner } from './components';
 import { ApiError, getMe, logout, type Me } from './lib/api';
 import { getRoutines, getTemplates, type Routine } from './lib/hevyData';
@@ -19,6 +19,8 @@ import {
 } from './lib/storage';
 import { useWakeLock } from './lib/wakeLock';
 import { Connect } from './screens/Connect';
+import { Done } from './screens/Done';
+import { Icon, useConfirm } from './ui';
 import { Home } from './screens/Home';
 import { Review } from './screens/Review';
 import { SettingsView } from './screens/SettingsView';
@@ -45,9 +47,10 @@ export default function App() {
   const [routines, setRoutines] = useState<Routine[] | null>(null);
   const [routinesError, setRoutinesError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{ text: string; ok: boolean; heard?: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ text: string; ok: boolean; heard?: string; n: number } | null>(null);
+  const confirm = useConfirm();
   const [firstRun, setFirstRun] = useState(!isOnboarded());
-  const [savedId, setSavedId] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ title: string; stats: ReturnType<typeof workoutStats> } | null>(null);
 
   // Refs so async voice handling always sees the latest state.
   const wRef = useRef(workout);
@@ -103,7 +106,7 @@ export default function App() {
   };
 
   const notify = (text: string, ok: boolean, heard?: string) => {
-    setFeedback({ text, ok, heard });
+    setFeedback((f) => ({ text, ok, heard, n: (f?.n ?? 0) + 1 }));
     buzz(ok);
     // Never talk while the mic is open: it would hear and log our own voice.
     if (settings.voiceFeedback && !isListening()) say(text);
@@ -190,16 +193,28 @@ export default function App() {
     setScreen('workout');
   };
 
+  const confirmReplace = () =>
+    confirm({
+      title: 'Start a new workout?',
+      message: `“${wRef.current?.title}” is still in progress and hasn't been saved. Starting a new one deletes it.`,
+      confirmLabel: 'Start new workout',
+      cancelLabel: 'Keep current',
+      danger: true,
+    });
+
   const editSet = (exKey: string, setId: string, patch: Partial<LoggedSet>) => mutate((w) => updateSet(w, exKey, setId, patch));
   const delSet = (exKey: string, setId: string) => mutate((w) => deleteSet(w, exKey, setId));
 
   if (meError) {
     return (
       <main className="screen center">
-        <p>Can't reach RepEcho right now. Check your connection.</p>
-        <button className="primary" onClick={() => location.reload()}>
-          Retry
-        </button>
+        <div className="empty">
+          <Icon name="alert" size={30} />
+          <p>Can't reach RepEcho right now. Check your connection.</p>
+          <button className="btn primary" onClick={() => location.reload()}>
+            Retry
+          </button>
+        </div>
       </main>
     );
   }
@@ -231,7 +246,16 @@ export default function App() {
           setScreen('home');
         }}
         onLogout={async () => {
-          if (wRef.current && !confirm('You have an unsaved workout on this phone. Disconnect anyway? (The workout stays here.)')) return;
+          const ok = await confirm({
+            title: 'Disconnect Hevy?',
+            message: wRef.current
+              ? 'You have an unsaved workout. It stays on this phone, but you need to connect again to save it.'
+              : 'You can connect again at any time.',
+            confirmLabel: 'Disconnect',
+            danger: true,
+            icon: 'logout',
+          });
+          if (!ok) return;
           await logout().catch(() => undefined);
           cacheClear('');
           setMe({ connected: false });
@@ -241,18 +265,7 @@ export default function App() {
   }
 
   if (screen === 'done') {
-    return (
-      <main className="screen center done">
-        <div className="big-check" aria-hidden="true">
-          ✓
-        </div>
-        <h1>Saved to Hevy</h1>
-        <p className="hint">Open the Hevy app to see it in your feed{savedId ? '' : ' (pull to refresh)'}.</p>
-        <button className="btn primary big" onClick={() => setScreen('home')}>
-          Done
-        </button>
-      </main>
-    );
+    return <Done stats={saved?.stats ?? null} title={saved?.title ?? 'Workout'} settings={settings} onHome={() => setScreen('home')} />;
   }
 
   if (workout && screen === 'review') {
@@ -268,8 +281,8 @@ export default function App() {
           commit(null, []);
           setScreen('home');
         }}
-        onSaved={(id) => {
-          setSavedId(id);
+        onSaved={() => {
+          setSaved({ title: workout.title, stats: workoutStats(workout) });
           commit(null, []);
           setScreen('done');
         }}
@@ -306,23 +319,20 @@ export default function App() {
 
   return (
     <>
-      {workout && (
-        <button className="resume" onClick={() => setScreen('workout')}>
-          Workout in progress: {workout.title} — tap to resume
-        </button>
-      )}
       <Home
+        inProgress={workout ? workout.title : null}
+        onResume={() => setScreen('workout')}
         name={user.name}
         pic={user.pic}
         routines={routines}
         routinesError={routinesError}
         templatesState={templatesState}
-        onEmpty={() => {
-          if (wRef.current && !confirm('Replace the workout in progress with a new one?')) return;
+        onEmpty={async () => {
+          if (wRef.current && !(await confirmReplace())) return;
           startWorkout();
         }}
-        onRoutine={(r) => {
-          if (wRef.current && !confirm('Replace the workout in progress with a new one?')) return;
+        onRoutine={async (r) => {
+          if (wRef.current && !(await confirmReplace())) return;
           startWorkout(r);
         }}
         onSettings={() => setScreen('settings')}

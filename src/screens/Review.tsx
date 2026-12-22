@@ -1,18 +1,20 @@
 import { useState } from 'react';
 import { buildHevyWorkout, payloadProblems } from '../../shared/hevyPayload';
 import type { LoggedSet, Settings, Workout } from '../../shared/types';
+import { formatVolume, workoutStats } from '../../shared/workout';
 import { ApiError, hevyPostWorkout } from '../lib/api';
 import { SetEditor, Spinner } from '../components';
+import { Icon, Stats, Switch, useConfirm } from '../ui';
 
 function errorText(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.status === 0) return "You're offline. Your workout is kept on this phone, try again when you have signal.";
+    if (e.status === 0) return "You're offline. Your workout is kept on this phone; try again when you have signal.";
     if (e.status === 401) return 'Your Hevy connection expired. Reconnect (your workout is kept), then save again.';
     if (e.status === 429) return 'Hevy is rate-limiting right now. Wait a minute and try again.';
-    if (e.status === 400) return "Hevy rejected the workout data. Check the sets above (weights/reps) and try again.";
-    return `Hevy error (${e.status}). Your workout is kept, please try again.`;
+    if (e.status === 400) return 'Hevy rejected the workout data. Check the sets above and try again.';
+    return `Hevy error (${e.status}). Your workout is kept; please try again.`;
   }
-  return 'Something went wrong. Your workout is kept, please try again.';
+  return 'Something went wrong. Your workout is kept; please try again.';
 }
 
 export function Review(props: {
@@ -26,13 +28,14 @@ export function Review(props: {
   onReconnect: () => void;
 }) {
   const { workout: w, settings } = props;
+  const confirm = useConfirm();
   const [title, setTitle] = useState(w.title);
   const [description, setDescription] = useState('');
   const [isPrivate, setPrivate] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ text: string; reconnect: boolean } | null>(null);
   const problems = payloadProblems(w);
-  const minutes = Math.max(1, Math.round((Date.now() - new Date(w.started_at).getTime()) / 60000));
+  const st = workoutStats(w);
 
   async function save() {
     setSaving(true);
@@ -51,88 +54,115 @@ export function Review(props: {
 
   return (
     <main className="screen review">
-      <header className="bar sticky">
-        <button className="ghost" onClick={props.onBack}>
-          ‹ Back
+      <header className="topbar sticky">
+        <button className="icon-btn" onClick={props.onBack} aria-label="Back to workout">
+          <Icon name="back" size={22} />
         </button>
         <div className="title">
-          <b>Review</b>
-          <small>{minutes} min</small>
+          <b>Review workout</b>
+          <small>Nothing is saved until you tap Save</small>
         </div>
-        <span />
+        <span className="icon-btn-spacer" />
       </header>
 
-      <label className="field">
-        <span>Title</span>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} />
-      </label>
-      <label className="field">
-        <span>Notes (optional)</span>
-        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={1000} />
-      </label>
-      <label className="toggle">
-        <span>Private workout</span>
-        <input type="checkbox" checked={isPrivate} onChange={(e) => setPrivate(e.target.checked)} />
-      </label>
+      <Stats
+        items={[
+          { icon: 'clock', label: 'Duration', value: `${st.minutes} min` },
+          { icon: 'stack', label: 'Sets', value: String(st.sets) },
+          { icon: 'volume', label: 'Volume', value: formatVolume(st.volume, settings.unit) },
+        ]}
+      />
+
+      <section className="card form">
+        <label className="field">
+          <span>Title</span>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} />
+        </label>
+        <label className="field">
+          <span>Notes (optional)</span>
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={1000} placeholder="How did it feel?" />
+        </label>
+        <Switch label="Private workout" hint="Only you can see it in Hevy" checked={isPrivate} onChange={setPrivate} />
+      </section>
 
       {w.exercises
         .filter((e) => e.sets.length)
         .map((e) => (
           <article key={e.key} className="exercise review-ex">
             <div className="ex-head">
-              <b>{e.title}</b>
-              <small>{e.sets.length} {e.sets.length === 1 ? 'set' : 'sets'}</small>
+              <span className="ex-title">
+                <b>{e.title}</b>
+              </span>
+              <span className="ex-count">{e.sets.length}</span>
             </div>
-            {e.sets.map((s) => (
-              <SetEditor
-                key={s.id}
-                set={s}
-                exType={e.ex_type}
-                unit={settings.unit}
-                onChange={(p) => props.onEditSet(e.key, s.id, p)}
-                onDelete={() => props.onDeleteSet(e.key, s.id)}
-              />
-            ))}
+            <div className="sets">
+              {e.sets.map((s) => (
+                <SetEditor
+                  key={s.id}
+                  set={s}
+                  exType={e.ex_type}
+                  unit={settings.unit}
+                  onChange={(p) => props.onEditSet(e.key, s.id, p)}
+                  onDelete={() => props.onDeleteSet(e.key, s.id)}
+                />
+              ))}
+            </div>
           </article>
         ))}
 
       {problems.length > 0 && (
-        <ul className="err small">
-          {problems.slice(0, 6).map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ul>
+        <div className="notice bad">
+          <Icon name="alert" />
+          <ul>
+            {problems.slice(0, 6).map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
       )}
       {error && (
-        <div className="err">
-          {error.text}{' '}
+        <div className="notice bad" role="alert">
+          <Icon name="alert" />
+          <span>{error.text}</span>
           {error.reconnect && (
-            <button className="link" onClick={props.onReconnect}>
-              Reconnect Hevy
+            <button className="btn quiet small" onClick={props.onReconnect}>
+              Reconnect
             </button>
           )}
         </div>
       )}
 
-      <div className="stack">
+      <button
+        className="btn danger-quiet"
+        onClick={async () => {
+          if (
+            await confirm({
+              title: 'Discard this workout?',
+              message: 'All sets of this workout will be deleted from this phone. Nothing is saved to Hevy.',
+              confirmLabel: 'Discard workout',
+              cancelLabel: 'Keep it',
+              danger: true,
+            })
+          )
+            props.onDiscard();
+        }}
+      >
+        <Icon name="trash" size={18} /> Discard workout
+      </button>
+
+      <footer className="savebar">
         <button className="btn primary big" disabled={saving || problems.length > 0} onClick={save}>
           {saving ? (
             <>
               <Spinner /> Saving…
             </>
           ) : (
-            'Save to Hevy'
+            <>
+              <Icon name="check" /> Save to Hevy
+            </>
           )}
         </button>
-        <button
-          className="danger ghost"
-          onClick={() => {
-            if (confirm('Discard this workout? It will not be saved to Hevy.')) props.onDiscard();
-          }}
-        >
-          Discard workout
-        </button>
-      </div>
+      </footer>
     </main>
   );
 }
