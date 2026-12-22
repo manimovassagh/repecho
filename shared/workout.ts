@@ -392,8 +392,10 @@ export function applyAction(w: Workout, a: Action, ctx: ApplyContext): ApplyResu
       if (!left.length) {
         const said = vals.weight_kg != null || vals.reps != null || vals.duration_seconds != null || vals.distance_meters != null;
         if (said) return applyAction(w2, { ...a, kind: 'add_set' }, { ...ctx, exercise: ctx.exercise ?? { id: ex.template_id, title: ex.title, type: ex.ex_type } });
-        if (usesDuration(ex.ex_type)) return fail(`How long? Say e.g. "${shortTitle(ex.title).toLowerCase()} 20 minutes".`);
-        return fail(`Nothing planned for ${shortTitle(ex.title)}. Say the set, e.g. "60 kilos 10 reps".`);
+        const asked = { ...w2, current: ex.key };
+        const ask = (message: string): ApplyResult => ({ workout: asked, message, ok: false, changed: false });
+        if (usesDuration(ex.ex_type)) return ask(`How long? Say e.g. "${shortTitle(ex.title).toLowerCase()} 20 minutes".`);
+        return ask(`Nothing planned for ${shortTitle(ex.title)}. Say the set, e.g. "60 kilos 10 reps".`);
       }
       const n = a.kind === 'complete_exercise' ? left.length : Math.max(1, Math.min(a.count ?? 1, left.length));
       return completePlanned(w2, ex, vals, ctx.transcript, ctx.settings, n);
@@ -441,6 +443,9 @@ export function applyAction(w: Workout, a: Action, ctx: ApplyContext): ApplyResu
           Math.max(1, Math.min(a.count ?? 1, 10)),
         );
       }
+      // Asking back ("How many reps?") keeps the exercise current, so the answer lands on it.
+      const asked = { ...w2, current: ex.key };
+      const ask = (message: string): ApplyResult => ({ workout: asked, message, ok: false, changed: false });
       const prev = lastSetOf(ex);
       let weight = weightFor(a, ex, ctx.settings);
       let reps = a.reps != null ? Math.round(a.reps) : null;
@@ -448,9 +453,9 @@ export function applyAction(w: Workout, a: Action, ctx: ApplyContext): ApplyResu
       // Fill in what was not said from the previous set of this exercise.
       if (usesWeight(type) && weight == null && prev?.weight_kg != null) weight = prev.weight_kg;
       if (usesReps(type) && reps == null && a.duration_seconds == null && prev?.reps != null && a.weight != null) reps = prev.reps;
-      if (usesReps(type) && reps == null && a.duration_seconds == null) return fail('How many reps?');
-      if (type === 'weight_reps' && weight == null) return fail(`What weight for ${shortTitle(ex.title)}?`);
-      if (usesDuration(type) && a.duration_seconds == null && prev?.duration_seconds == null) return fail('How long? Say e.g. "60 seconds".');
+      if (usesReps(type) && reps == null && a.duration_seconds == null) return ask('How many reps?');
+      if (type === 'weight_reps' && weight == null) return ask(`What weight for ${shortTitle(ex.title)}?`);
+      if (usesDuration(type) && a.duration_seconds == null && prev?.duration_seconds == null) return ask('How long? Say e.g. "60 seconds".');
       const setType: SetType = a.set_type ?? 'normal';
       const base: Omit<LoggedSet, 'id'> = {
         type: setType,

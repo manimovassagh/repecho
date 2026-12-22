@@ -111,7 +111,7 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); box-sh
 }
 .topbar .title { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
 .topbar .title b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-size: 1.02rem; }
-.topbar .title small { display: inline-flex; align-items: center; gap: 4px; }
+.topbar .title small { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .topbar .dot { opacity: 0.5; margin: 0 2px; }
 .progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: transparent; overflow: hidden; }
 .progress span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--ok)); transform-origin: left; transition: transform 0.5s var(--ease); }
@@ -214,7 +214,7 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); box-sh
   background: var(--bg-2); border: 1px solid transparent; border-radius: 13px; color: var(--text); animation: enter 0.25s var(--ease) both;
 }
 .setline.active { border-color: rgba(52, 208, 124, 0.45); background: linear-gradient(90deg, rgba(52, 208, 124, 0.09), var(--bg-2)); }
-.setline .val { font-size: 1.12rem; font-weight: 650; letter-spacing: -0.01em; }
+.setline .val { white-space: nowrap; font-size: 1.12rem; font-weight: 650; letter-spacing: -0.01em; }
 .setline .val em { font-style: normal; color: var(--muted); font-weight: 500; margin: 0 4px; }
 .setline .tags { margin-left: auto; display: flex; gap: 6px; }
 .tag { font-size: 0.72rem; font-weight: 650; padding: 3px 7px; border-radius: 6px; background: var(--surface-3); color: var(--text-2); }
@@ -363,3 +363,20 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); box-sh
 .with-rpe .seteditor { scroll-margin-bottom: 355px; }
 .feedback.info { background: linear-gradient(135deg, var(--accent-soft), transparent); border-color: rgba(75, 141, 255, 0.3); }
 .feedback.info .fb-icon { background: var(--accent-soft); color: var(--accent); }
+
+/* ---------- small phones: leave room for the set list ---------- */
+@media (max-height: 700px) {
+  .controls { padding-top: 12px; gap: 6px; }
+  .mic { width: 66px; height: 66px; }
+  .mic svg { width: 30px; height: 30px; }
+  .mic-wrap { gap: 4px; }
+  .mic-label { font-size: 0.76rem; min-height: 1.3em; -webkit-line-clamp: 1; }
+  .undo { min-height: 52px; margin-top: 6px; }
+  .rpe-chips button { min-height: 38px; }
+  .workout { padding-bottom: 210px; }
+  .workout.with-rpe { padding-bottom: 275px; }
+  .seteditor, .with-rpe .seteditor { scroll-margin-bottom: 265px; }
+}
+@media (max-width: 350px) {
+  .pending .say { display: none; }
+}

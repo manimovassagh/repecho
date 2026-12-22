@@ -9,9 +9,11 @@ import { buzz, isListening, say } from './lib/speech';
 import {
   cacheClear,
   isOnboarded,
+  loadMe,
   loadSettings,
   loadUndo,
   loadWorkout,
+  saveMe,
   saveSettings,
   saveUndo,
   saveWorkout,
@@ -75,8 +77,16 @@ export default function App() {
     if (q.has('auth_error')) setAuthError(q.get('auth_error'));
     if (q.has('auth_error') || q.has('connected')) history.replaceState(null, '', '/');
     getMe()
-      .then(setMe)
-      .catch(() => setMeError(true));
+      .then((m) => {
+        saveMe(m);
+        setMe(m);
+      })
+      .catch(() => {
+        // No signal in the gym: carry on with the account and workout stored on this phone.
+        const last = loadMe();
+        if (last) setMe(last);
+        else setMeError(true);
+      });
   }, []);
 
   const loadHevyData = useCallback(
@@ -294,6 +304,7 @@ export default function App() {
           if (!ok) return;
           await logout().catch(() => undefined);
           cacheClear('');
+          saveMe(null);
           setMe({ connected: false });
         }}
       />

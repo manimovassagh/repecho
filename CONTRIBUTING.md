@@ -10,7 +10,8 @@
    `feat: …`, `fix: …`, `docs: …`, `test: …`, `refactor: …`, `chore: …`, `ci: …`.
 3. **Open a pull request** into `main` using the template. Add a label (`enhancement`, `bug`,
    `documentation`, …): labels group the release notes.
-4. **CI** (`test` job: unit + integration tests and a production build) must pass.
+4. **CI** must pass: `test` (unit + server tests, production build) and `e2e` (the whole app in a browser).
+   What to test where is described in [docs/TESTING.md](docs/TESTING.md).
 5. **Squash-merge** with a Conventional Commit title. The merge deploys to production and runs a smoke test.
 
 Keep PRs focused on one change. Update `CHANGELOG.md` under **Unreleased** for anything a user notices.
@@ -43,7 +44,8 @@ npm install
 cp .env.example .env.local   # fill in HEVY_CLIENT_SECRET (never commit it)
 npm run dev        # vercel dev on http://localhost:3000 (registered as an OAuth redirect URI)
 npm run dev:ui     # UI only (Vite), without the API functions
-npm test           # unit + integration tests
+npm test           # unit + server tests (about a second)
+npm run test:e2e   # end-to-end tests in a browser (first time: npx playwright install chromium)
 npm run build      # typecheck + production build
 ```
 
@@ -61,6 +63,7 @@ See [README → Deployment](README.md#deployment).
 | `shared/` | Pure logic shared by UI, API and tests: parser, exercise matcher, workout state, Hevy payload |
 | `api/` | Vercel functions: `auth/*`, `me`, `hevy` (allow-listed proxy), `parse` (optional AI fallback) |
 | `tests/` | `node:test` suites (`npm test`) |
+| `e2e/` | Playwright scenarios against the real app and functions with a fake Hevy (`npm run test:e2e`) |
 
 ## Dependencies
 

@@ -95,7 +95,8 @@ RepEcho never edits or deletes existing workouts).
 | `src/` | React UI: screens, speech, API client, interpretation pipeline |
 | `shared/` | Pure logic shared by UI, API and tests: parser, exercise matcher, workout state, Hevy payload |
 | `api/` | Vercel functions: `auth/{login,callback,logout}`, `me`, `hevy` (proxy), `parse` (AI fallback) |
-| `tests/` | Unit and integration tests (`node:test`, run with `npm test`) |
+| `tests/` | Unit and server tests (`node:test`, run with `npm test`) |
+| `e2e/` | End-to-end tests (Playwright) against the real app with a fake Hevy; see [docs/TESTING.md](docs/TESTING.md) |
 | `.github/workflows/` | CI & deploy, releases |
 
 ## Development
@@ -105,7 +106,8 @@ nvm use                      # Node 22
 npm install
 cp .env.example .env.local   # fill in HEVY_CLIENT_SECRET
 npm run dev                  # vercel dev on http://localhost:3000
-npm test                     # unit + integration tests
+npm test                     # unit + server tests
+npm run test:e2e             # end-to-end tests in a browser
 npm run build                # typecheck + production build
 ```
 
@@ -114,8 +116,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, pull request and release 
 ## Deployment
 
 `main` is production. Every merge to `main` runs [`deploy.yml`](.github/workflows/deploy.yml):
-tests → build → copy the repository secrets into the Vercel project → `vercel deploy --prod` → smoke test.
-Pull requests run the tests and the build only. Nothing is configured by hand in Vercel.
+unit, server and end-to-end tests → build → copy the repository secrets into the Vercel project → `vercel deploy --prod` → smoke test.
+Pull requests run all tests and the build only. Nothing is configured by hand in Vercel.
 
 Repository secrets (*Settings → Secrets and variables → Actions*):
 

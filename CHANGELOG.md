@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- End-to-end tests of the whole app in a browser, with a strict fake Hevy, on every pull request
+  and before every deploy. Test strategy in `docs/TESTING.md`.
 - Supersets from a routine alternate (A1 → B1 → A2 → B2) and RepEcho says which exercise is next.
 - Routine rep ranges (e.g. 10–15) are shown; a plain "done" logs the lowest (or, in Settings, the highest) value.
 - RPE is always in reach: every logged strength set has an RPE cell, and the last set's
@@ -32,6 +34,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   browser's native dialog.
 
 ### Fixed
+- Opening RepEcho without a signal shows the workout in progress instead of "Can't reach RepEcho".
+- Answering a question lands on the right exercise: "squats 100 kilos" → "How many reps?" no longer
+  puts the answer on the previous exercise.
+- Small phones: the mic area is more compact, so the set list stays usable.
 - Starting a routine no longer looks like its first exercise was ticked: the "First: …" message is
   neutral, not a green check.
 - Spoken messages never read a command such as "done" aloud, so the mic can't pick it up.

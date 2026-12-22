@@ -1,10 +1,12 @@
 import { DEFAULT_SETTINGS, type Settings, type Workout } from '../../shared/types';
+import type { Me } from './api';
 
 const K = {
   settings: 'repecho.settings.v1',
   workout: 'repecho.workout.v1',
   undo: 'repecho.undo.v1',
   onboarded: 'repecho.onboarded.v1',
+  me: 'repecho.me.v1',
 };
 
 function read<T>(key: string): T | null {
@@ -30,6 +32,10 @@ export const saveSettings = (s: Settings) => write(K.settings, s);
 
 export const loadWorkout = () => read<Workout>(K.workout);
 export const saveWorkout = (w: Workout | null) => write(K.workout, w);
+
+/** Last known account, so the app opens without a signal (no tokens, just name and picture). */
+export const loadMe = () => read<Me>(K.me);
+export const saveMe = (me: Me | null) => write(K.me, me?.connected ? me : null);
 
 const UNDO_LIMIT = 40;
 export const loadUndo = () => read<Workout[]>(K.undo) ?? [];
