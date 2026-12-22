@@ -361,3 +361,5 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); box-sh
 .last-rpe > span { font-size: 0.86rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workout.with-rpe { padding-bottom: calc(365px + env(safe-area-inset-bottom)); }
 .with-rpe .seteditor { scroll-margin-bottom: 355px; }
+.feedback.info { background: linear-gradient(135deg, var(--accent-soft), transparent); border-color: rgba(75, 141, 255, 0.3); }
+.feedback.info .fb-icon { background: var(--accent-soft); color: var(--accent); }

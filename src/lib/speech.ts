@@ -112,12 +112,23 @@ export function listen(continuous: boolean, h: ListenHandlers): Listener {
 
 let voice: SpeechSynthesisVoice | null = null;
 
+/**
+ * What to read aloud. Hints that quote a command (Say “done” …) stay on screen only:
+ * spoken, the mic could pick them up and carry them out.
+ */
+export function spokenText(text: string): string {
+  return text
+    .replace(/([.?!])\s+Say\b[^"“]*["“].*$/, '$1')
+    .replace(/×/g, 'times')
+    .replace(/—/g, ',');
+}
+
 /** Speak a short confirmation ("Bench press, 60 kg, 10 reps"). */
 export function say(text: string) {
   if (typeof speechSynthesis === 'undefined') return;
   try {
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text.replace(/×/g, 'times').replace(/—/g, ','));
+    const u = new SpeechSynthesisUtterance(spokenText(text));
     voice ??= speechSynthesis.getVoices().find((v) => v.lang.startsWith('en')) ?? null;
     if (voice) u.voice = voice;
     u.lang = 'en-US';

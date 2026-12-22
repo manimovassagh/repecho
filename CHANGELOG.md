@@ -32,6 +32,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   browser's native dialog.
 
 ### Fixed
+- Starting a routine no longer looks like its first exercise was ticked: the "First: …" message is
+  neutral, not a green check.
+- Spoken messages never read a command such as "done" aloud, so the mic can't pick it up.
+- A routine with the same exercise twice (treadmill at the start and end) ticks the open one.
 - Weight and reps said while a timed warm-up (e.g. Treadmill) is current no longer tick the treadmill;
   they go to the next strength exercise of the plan.
 - "warm up", "drop set" or "to failure" said on its own now marks the last set; misheard
