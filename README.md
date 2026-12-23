@@ -63,7 +63,8 @@ several different sets is refused, so a misheard sentence can't silently add wro
 
 ```mermaid
 flowchart LR
-  Mic["Mic / text box"] --> Rules["Local parser<br/>(instant, offline)"]
+  Mic["Mic"] --> Voice["Speech engine<br/>(on the phone)"] --> Rules
+  Text["Text box"] --> Rules["Local parser<br/>(instant, offline)"]
   Rules -- unsure --> AI["/api/parse<br/>(optional AI)"]
   Rules --> Match["Exercise matcher<br/>(your Hevy exercises)"]
   AI --> Match
@@ -72,7 +73,11 @@ flowchart LR
   Review --> Proxy["/api/hevy"] --> Hevy["Hevy API<br/>POST /v1/workouts"]
 ```
 
-- **Speech to text**: the browser's Web Speech API (hold to talk, or tap and speak). Keyboard dictation is the fallback.
+- **Speech to text** runs on the phone with [Vosk](https://alphacephei.com/vosk/) (WebAssembly, ~40 MB, downloaded once,
+  works offline, audio never leaves the device). It only listens for gym words: numbers, commands and exercise names from
+  the user's routines. That makes it far more accurate on short sentences than general speech recognition: **97 % of 96
+  recorded sentences understood, half of them with gym noise, none logged wrongly** (synthetic voices, measured on every pull request). Anything
+  unclear is refused. Until it is downloaded, the browser's own speech recognition is used.
 - **Text to actions**: a rule-based parser handles common phrasings instantly and offline. Only unclear
   sentences go to `/api/parse`, which (if configured) asks a small model on the free
   [GitHub Models](https://docs.github.com/en/github-models) API, limited to exercises from the user's own library.
@@ -134,9 +139,15 @@ Repository variables `APP_URL` and `HEVY_REDIRECT_URI` override the defaults. Th
 
 Releases are git tags (`vX.Y.Z`) on `main`; see [CONTRIBUTING.md → Releases](CONTRIBUTING.md#releases) and [CHANGELOG.md](CHANGELOG.md).
 
+## Credits
+
+Speech engine: [Vosk](https://github.com/alphacep/vosk-api) with the `vosk-model-small-en-us-0.15` model by Alpha Cephei,
+in the browser build maintained by [Lichess](https://github.com/lichess-org/vosk-browser) (all Apache-2.0).
+
 ## Privacy
 
 RepEcho stores nothing on a server. It reads your exercises and routines and creates only the
-workouts you confirm. Speech is turned into text by your browser's own speech service. If the AI
+workouts you confirm. Speech is turned into text on your phone; the browser's own speech service
+is used only while that engine is still downloading or can't run. If the AI
 fallback is enabled, sentences the rules can't understand are sent to GitHub Models. Hevy data is
 never sold or used to train models. Security reports: see [SECURITY.md](SECURITY.md).

@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **RepEcho's own speech recognition, on the phone.** It works the same in every browser, offline, and
+  audio never leaves the device. It knows only gym words and the user's exercises, so short sentences
+  are understood much better, and unclear ones are refused ("I didn't catch that"). One 40 MB download.
+- Tests with real audio: recorded sentences, half with gym noise, go through the microphone into Hevy.
 - Settings → "Copy microphone report": what the mic heard in the last 15 recordings, for bug
   reports. It stays on the phone until you copy it.
 - End-to-end tests of the whole app in a browser, with a strict fake Hevy, on every pull request

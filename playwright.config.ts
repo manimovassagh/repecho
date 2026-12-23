@@ -25,10 +25,15 @@ export default defineConfig({
     // Playwright can't see requests made by a service worker; pwa.spec.ts turns it back on.
     serviceWorkers: 'block',
   },
+  projects: [
+    { name: 'chromium' },
+    // The speech engine in the browser engine of every iPhone (needs `npx playwright install webkit`).
+    ...(CI ? [{ name: 'webkit', testMatch: 'audio.spec.ts', grep: /accuracy/, use: { browserName: 'webkit' as const } }] : []),
+  ],
   webServer: {
-    command: 'vite build && tsx e2e/support/server.ts',
+    command: 'npm run speech && vite build && tsx e2e/support/server.ts',
     port: PORT,
     reuseExistingServer: !CI,
-    timeout: 60_000,
+    timeout: 240_000, // the first run downloads the speech model
   },
 });
