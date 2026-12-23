@@ -156,13 +156,19 @@ export class App {
   }
 }
 
-export const test = base.extend<{ app: App }>({
-  app: async ({ page }, use) => {
+export const test = base.extend<{ app: App; fakeMic: boolean }>({
+  /** Off in audio.spec.ts, where real audio goes through the real engine. */
+  fakeMic: [true, { option: true }],
+  app: async ({ page, fakeMic }, use) => {
     const problems: string[] = [];
     page.on('pageerror', (e) => problems.push(e.message));
     // Any host we didn't fake, blocked by our CSP or not, is a bug.
     page.on('console', (m) => m.type() === 'error' && /Content Security Policy|React/i.test(m.text()) && problems.push(m.text()));
-    await page.addInitScript(fakeSpeech);
+    if (fakeMic) {
+      await page.addInitScript(fakeSpeech);
+      // Without our own engine the app uses the (fake) browser speech recognition.
+      await page.route('**/speech/**', (r) => r.fulfill({ status: 404 }));
+    }
     await use(new App(page, `u${randomUUID().slice(0, 8)}`));
     expect(problems, 'no errors in the page').toEqual([]);
   },

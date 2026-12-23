@@ -1,10 +1,15 @@
-// Thin wrapper around the browser Web Speech API (Chrome, Edge, Safari).
+// Listening: RepEcho's own engine when it is ready (voiceEngine.ts), else the browser's
+// speech recognition. Both end every recording the same way.
+
+import { judge } from '../../shared/voiceGrammar';
+import { record, voiceState } from './voiceEngine';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Rec = any;
 
+const browserSpeech = () => Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 export function speechSupported(): boolean {
-  return typeof window !== 'undefined' && Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+  return typeof window !== 'undefined' && (browserSpeech() || voiceState() === 'ready' || voiceState() === 'loading');
 }
 
 let listening = false;
@@ -102,12 +107,74 @@ export interface ListenHandlers {
   /** Best transcript plus the recognizer's other guesses (best first). */
   onFinal(text: string, alternatives: string[]): void;
   onError(code: string): void;
+  /** Something was said, but not clearly enough to log anything. */
+  onUnclear(text: string): void;
   onEnd(heard: boolean): void;
 }
 
 /** How long to wait for the engine's last words after stop(). iPhones sometimes never answer. */
 const ANSWER_MS = 1500;
 const FATAL = new Set(['not-allowed', 'service-not-allowed', 'network', 'language-not-supported']);
+
+/** The same contract with our own engine: nothing unclear is ever passed on as a sentence. */
+function listenOwn(h: ListenHandlers): Listener {
+  let ended = false;
+  let watchdog: number | undefined;
+  let seen = '';
+  const end = (why: string, heard: boolean) => {
+    if (ended) return false;
+    ended = true;
+    window.clearTimeout(watchdog);
+    listening = false;
+    active = null;
+    traceMic(why, seen);
+    saveTrace();
+    queueMicrotask(() => h.onEnd(heard));
+    return true;
+  };
+  listening = true;
+  traceMic('open', 'own engine');
+  const rec = record({
+    onStart: () => {
+      traceMic('start');
+      h.onStart?.();
+    },
+    onText: (t) => {
+      if (ended || t === seen) return;
+      seen = t;
+      traceMic('interim', t);
+      h.onInterim(t);
+    },
+    onDone: (words) => {
+      const { text, clear } = judge(words);
+      traceMic('words', words.map((w) => `${w.word}:${w.conf.toFixed(2)}`).join(' '));
+      if (!end(clear ? 'end' : 'unclear', words.length > 0)) return;
+      if (clear) h.onFinal(text, [text]);
+      else if (words.length) h.onUnclear(text);
+    },
+    onError: (code) => {
+      traceMic('error', code);
+      if (end('failed', true)) h.onError(code);
+    },
+  });
+  const handle = {
+    stop: () => {
+      if (ended || watchdog !== undefined) return;
+      traceMic('stop');
+      rec.stop();
+      watchdog = window.setTimeout(() => {
+        rec.cancel();
+        end('no answer', false);
+      }, 5000);
+    },
+    abort: () => {
+      rec.cancel();
+      end('abort', true);
+    },
+  };
+  active = handle;
+  return handle;
+}
 
 /** Record until stop(). Always ends with onEnd, whatever the phone's speech engine does. */
 export function listen(h: ListenHandlers): Listener {
@@ -119,6 +186,7 @@ export function listen(h: ListenHandlers): Listener {
   }
   traceStart = Date.now();
   trace = { at: new Date().toISOString(), events: [] };
+  if (voiceState() === 'ready') return listenOwn(h);
   const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
   let rec: Rec = null;
   let heard: string[] = [];

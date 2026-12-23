@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { matchExercises } from '../shared/exerciseMatch';
 import type { ExerciseTemplate, LoggedSet, SetType, Unit } from '../shared/types';
 import { SET_TYPES } from '../shared/types';
 import { LB_TO_KG, formatDuration, formatWeight, usesDuration, usesReps, usesWeight } from '../shared/workout';
+import { onVoiceState, voiceState } from './lib/voiceEngine';
 import { Icon } from './ui';
 import { parseLocal } from '../shared/localParser';
 import { abortListening, listen, speechSupported, traceMic, type Listener } from './lib/speech';
@@ -21,7 +22,7 @@ function silenceFor(text: string): number {
   return complete ? 1200 : 2800;
 }
 
-export function MicButton({ onText, busy }: { onText: (t: string, alternatives?: string[]) => void; busy: boolean }) {
+export function MicButton({ onText, onUnclear, busy }: { onText: (t: string, alternatives?: string[]) => void; onUnclear: (heard: string) => void; busy: boolean }) {
   const [listening, setListening] = useState(false);
   const [tapMode, setTapMode] = useState(false);
   const [interim, setInterim] = useState('');
@@ -33,6 +34,7 @@ export function MicButton({ onText, busy }: { onText: (t: string, alternatives?:
   const sentence = useRef('');
   const mode = useRef<'hold' | 'tap'>('hold');
   const timer = useRef<number>();
+  const engine = useSyncExternalStore(onVoiceState, voiceState);
   const supported = speechSupported();
 
   const stop = () => {
@@ -74,6 +76,7 @@ export function MicButton({ onText, busy }: { onText: (t: string, alternatives?:
         setInterim(t);
       },
       onFinal: (t, alts) => onText(t, alts),
+      onUnclear,
       onError: (code) =>
         setError(
           code === 'not-allowed' || code === 'service-not-allowed'
@@ -112,7 +115,9 @@ export function MicButton({ onText, busy }: { onText: (t: string, alternatives?:
         : 'Listening… release to log'
     : busy
       ? 'Working…'
-      : 'Hold to talk · or tap, speak, pause';
+      : engine === 'loading'
+        ? 'Preparing voice (40 MB, first time only)…'
+        : 'Hold to talk · or tap, speak, pause';
 
   return (
     <div className="mic-wrap">

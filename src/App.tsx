@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExerciseTemplate, LogEntry, LoggedSet, Settings, Workout } from '../shared/types';
 import { addExercise, applyAction, completeSetById, deleteSet, describeUndo, newWorkout, planSummary, removeExercise, shortTitle, updateSet, workoutStats, type PlannedSet } from '../shared/workout';
+import { COMMON_EXERCISES, buildGrammar } from '../shared/voiceGrammar';
 import { Spinner } from './components';
 import { ApiError, getMe, logout, type Me } from './lib/api';
 import { getRoutines, getTemplates, type Routine } from './lib/hevyData';
@@ -19,6 +20,7 @@ import {
   saveWorkout,
   setOnboarded,
 } from './lib/storage';
+import { loadVoice, setVoiceGrammar } from './lib/voiceEngine';
 import { useWakeLock } from './lib/wakeLock';
 import { Connect } from './screens/Connect';
 import { Done } from './screens/Done';
@@ -109,6 +111,17 @@ export default function App() {
     [me],
   );
   useEffect(() => loadHevyData(), [loadHevyData]);
+
+  // Our own speech engine: fetched once connected, tuned to this workout and the user's library.
+  useEffect(() => {
+    if (me?.connected) void loadVoice();
+  }, [me]);
+  const inWorkout = workout?.exercises.map((e) => e.title).join('\n') ?? '';
+  useEffect(() => {
+    const now = inWorkout.split('\n').filter(Boolean);
+    const planned = routines?.flatMap((r) => r.exercises.map((e) => e.title)) ?? [];
+    setVoiceGrammar(buildGrammar(now, [...COMMON_EXERCISES, ...planned, ...templates.filter((t) => t.is_custom).map((t) => t.title)]));
+  }, [inWorkout, routines, templates]);
 
   const updateSettings = (s: Settings) => {
     setSettings(s);
@@ -348,6 +361,7 @@ export default function App() {
         feedback={feedback}
         canUndo={undo.length > 0}
         onText={handleText}
+        onUnclear={(heard) => notify("I didn't catch that. Please say it again.", false, heard || undefined)}
         onUndo={doUndo}
         onFinish={() => setScreen('review')}
         onSetCurrent={(key) => mutate((w) => ({ ...w, current: key }))}

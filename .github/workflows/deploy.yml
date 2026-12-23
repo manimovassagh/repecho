@@ -38,7 +38,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npx playwright install --with-deps --only-shell chromium webkit
       - run: npm run test:e2e
       - name: Keep the report (screenshots, traces) when something failed
         if: failure()
@@ -116,3 +116,7 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' https://repecho.vercel.app/api/auth/login)
           echo "/api/auth/login -> $code"
           [ "$code" = "302" ]
+          # speech engine: model is there, and only its own file may compile code
+          curl -fsSI https://repecho.vercel.app/speech/en-us-0.15.tar.gz | grep -i '^content-length: 4[0-9]\{7\}'
+          curl -fsSI https://repecho.vercel.app/speech/vosk.worker.js | grep -i "^content-security-policy:.*'unsafe-eval'"
+          if curl -fsSI https://repecho.vercel.app/ | grep -i "'unsafe-eval'"; then echo "::error::the page must not allow eval"; exit 1; fi

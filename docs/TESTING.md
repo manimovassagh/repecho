@@ -15,6 +15,7 @@ tests protect these promises, in this order:
 | Logic | `tests/parser`, `match`, `workout` | one rule at a time: phrases, exercise names, plans, supersets, RPE | ~1 s |
 | Volume | `tests/phrases` | 1,400 phrase × exercise × number combinations; 500 random workouts that must never lose a set, leak a planned set, or produce data our server rejects | (same run) |
 | Server | `tests/api` | login, token refresh, proxy rules, with fake requests | (same run) |
+| **Real audio** | `e2e/audio` | 96 recorded sentences (4 voices, half with gym noise) and 20 bits of small talk through the real speech engine; one story from microphone to Hevy. Fails below 94 % understood or above 2 % logged wrongly | ~1 min |
 | End to end | `e2e/` | complete stories in a real browser | ~30 s |
 | Live smoke | `deploy.yml` | the deployed site answers and redirects to Hevy | after deploy |
 | Real device | checklist below | what a robot can't judge: real voice, real Hevy | before a release |
@@ -29,8 +30,9 @@ security headers from `vercel.json`. Only what we don't control is replaced:
 
 - **Hevy** (`e2e/support/fakeHevy.ts`) is strict on purpose: refresh tokens work once, access tokens
   expire, page sizes are limited, and invalid workouts are rejected. Tests can make it fail or slow.
-- **Speech recognition** is a fake that "hears" what the test says, including second guesses. It also
-  records what the app says aloud and whether the mic was open.
+- **The browser's speech recognition** (the fallback) is a fake that "hears" what the test says. It also
+  records what the app says aloud and whether the mic was open. `audio.spec.ts` fakes nothing: there,
+  recordings go into the real engine.
 - **The AI model** gives canned answers. Any other outgoing request fails the test.
 
 Every test has its own Hevy user, so they run in parallel. Final checks look at **the workout that
@@ -58,8 +60,8 @@ arrived in Hevy**, not only at the screen.
 
 ## Not covered automatically
 
-The real speech engines (Google in Chrome, Apple in Safari), iPhone Safari itself, and Hevy's real
-servers. Check these by hand before a release, on an Android phone and an iPhone:
+Real people (the recordings are synthetic voices), the iPhone's microphone handling, the fallback
+speech services of Google and Apple, and Hevy's real servers. Check these by hand before a release, on an Android phone and an iPhone:
 
 - [ ] Connect a real Hevy account (once with a free account).
 - [ ] Start a routine; log sets with "done", "done, 8" and "85 kilos 6 reps", with gym noise or music.

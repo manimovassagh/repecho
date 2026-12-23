@@ -20,6 +20,19 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(fetch(e.request).catch(() => caches.match('/')));
     return;
   }
+  if (url.pathname.startsWith('/speech/vosk.')) {
+    // Speech engine code: newest when online, stored copy without a signal. (It stores its model itself.)
+    e.respondWith(
+      fetch(e.request)
+        .then((res) => {
+          const copy = res.clone();
+          if (res.ok) caches.open(CACHE).then((c) => c.put(e.request, copy));
+          return res;
+        })
+        .catch(() => caches.match(e.request)),
+    );
+    return;
+  }
   // Hashed assets: cache first.
   e.respondWith(
     caches.match(e.request).then(

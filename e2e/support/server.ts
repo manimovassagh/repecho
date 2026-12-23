@@ -32,8 +32,8 @@ async function loadApi(dir: string, prefix: string) {
 }
 await loadApi(join(ROOT, 'api'), '/api');
 
-const headers: { key: string; value: string }[] = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8')).headers.find((h: { source: string }) => h.source === '/(.*)').headers;
-const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const headers: { source: string; headers: { key: string; value: string }[] }[] = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8')).headers;
+const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm' };
 
 async function readBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -67,7 +67,7 @@ createServer(async (req, res) => {
       res.setHeader('content-type', 'application/json').end(JSON.stringify({ ...u, usedRefresh: undefined }));
       return;
     }
-    for (const h of headers) res.setHeader(h.key, h.value);
+    for (const rule of headers) if (new RegExp(`^${rule.source}$`).test(url.pathname)) for (const h of rule.headers) res.setHeader(h.key, h.value);
     const handler = routes.get(url.pathname);
     if (handler) {
       await handler(...adapt(req, res, url, await readBody(req)));

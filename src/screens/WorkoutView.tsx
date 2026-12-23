@@ -24,6 +24,7 @@ export function WorkoutView(props: {
   feedback: { text: string; ok: boolean; heard?: string; info?: boolean; n: number } | null;
   canUndo: boolean;
   onText: (t: string, alternatives?: string[]) => void;
+  onUnclear: (heard: string) => void;
   onUndo: () => void;
   onFinish: () => void;
   onSetCurrent: (key: string) => void;
@@ -225,7 +226,7 @@ export function WorkoutView(props: {
             <Icon name="undo" />
             <span>Undo</span>
           </button>
-          <MicButton onText={props.onText} busy={props.busy} />
+          <MicButton onText={props.onText} onUnclear={props.onUnclear} busy={props.busy} />
           <span />
         </div>
         <TextCommand onText={props.onText} busy={props.busy} />
