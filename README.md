@@ -23,6 +23,9 @@ Not affiliated with Hevy.
   <img src="docs/screenshots/done.png" alt="Saved to Hevy" width="200">
 </p>
 
+**[Watch the demo video](https://repecho.vercel.app/demo.mp4)** (90 seconds, [file in this repository](public/demo.mp4)): the real app and its real speech
+recognition, with synthetic voices, sample data and no real Hevy account.
+
 ## Try it
 
 1. Open **https://repecho.vercel.app** on your phone (Chrome on Android, Safari on iPhone).

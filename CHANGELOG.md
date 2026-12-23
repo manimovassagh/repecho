@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Demo video (`public/demo.mp4`).
+
 ## [1.0.0] - 2026-12-23
 
 The first release, and the version for Hevy Labs. Start a Hevy routine, say "done" after each set,
