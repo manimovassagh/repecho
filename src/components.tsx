@@ -117,7 +117,7 @@ export function MicButton({ onText, onUnclear, busy }: { onText: (t: string, alt
       ? 'Working…'
       : engine === 'loading'
         ? 'Preparing voice (40 MB, first time only)…'
-        : 'Hold to talk · or tap, speak, pause';
+        : 'Tap or hold to talk';
 
   return (
     <div className="mic-wrap">
@@ -440,6 +440,8 @@ export function Credits() {
         ManiS
       </a>{' '}
       for Hevy Labs · not affiliated with Hevy
+      <br />
+      <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a>
     </p>
   );
 }

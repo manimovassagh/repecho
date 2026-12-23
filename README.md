@@ -93,6 +93,21 @@ flowchart LR
 Hevy permissions used: `read-exercise`, `read-routine`, `modify-workout` (create workouts only;
 RepEcho never edits or deletes existing workouts).
 
+## Status and what's next
+
+This is version 1: an MVP that does one job, end to end, on a deliberately small stack (one React app, a few
+serverless functions, no database). That kept the time for what decides whether it is useful in a gym:
+understanding short sentences, following a routine, and never sending wrong data to Hevy.
+
+Planned next:
+
+- Refactoring on top of the test suite: finer-grained UI components and state, and a wider vocabulary.
+- [More spoken languages](https://github.com/manimovassagh/repecho/issues/16).
+- Starting values from your last workout, and a rest timer.
+- Accuracy measured with recordings of real people, not only synthetic voices.
+- Accessibility: hands-free logging could also help lifters who find small on-screen fields hard to use. This needs
+  testing with screen readers and with the people it is for.
+
 ## Project structure
 
 | Path | What |

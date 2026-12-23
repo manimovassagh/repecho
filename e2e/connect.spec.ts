@@ -44,3 +44,13 @@ test('expiring tokens: single-use refresh tokens are never used twice', async ({
   expect(h.refreshes).toBeGreaterThanOrEqual(5);
   expect(h.reusedRefreshToken).toBe(false);
 });
+
+test('privacy policy and terms are one tap away, before connecting', async ({ page }) => {
+  for (const [link, title] of [['Privacy', 'Privacy policy'], ['Terms', 'Terms of use']]) {
+    await page.goto('/');
+    await page.getByRole('link', { name: link }).click();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await page.getByRole('link', { name: /RepEcho/ }).first().click();
+    await expect(page.getByRole('link', { name: 'Connect Hevy' })).toBeVisible();
+  }
+});
