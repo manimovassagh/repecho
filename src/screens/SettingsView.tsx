@@ -1,5 +1,7 @@
 import type { Settings } from '../../shared/types';
+import { useState } from 'react';
 import { Credits } from '../components';
+import { micReport } from '../lib/speech';
 import { Icon, Switch } from '../ui';
 
 export function SettingsView(props: {
@@ -12,6 +14,7 @@ export function SettingsView(props: {
   name: string;
 }) {
   const s = props.settings;
+  const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
   const set = (patch: Partial<Settings>) => props.onChange({ ...s, ...patch });
   return (
     <main className="screen settings">
@@ -75,6 +78,23 @@ export function SettingsView(props: {
             <span>Show the quick guide</span>
           </span>
           <Icon name="chevron" />
+        </button>
+        <button
+          className="row-item action"
+          onClick={() =>
+            navigator.clipboard.writeText(micReport()).then(
+              () => setCopied('yes'),
+              () => setCopied('no'),
+            )
+          }
+        >
+          <Icon name="mic" />
+          <span className="row-text">
+            <span>Copy microphone report</span>
+            <small role="status">
+              {copied === 'yes' ? 'Copied. Paste it into your bug report.' : copied === 'no' ? "Couldn't copy on this browser." : 'What the mic heard in your last 15 recordings; stays on this phone'}
+            </small>
+          </span>
         </button>
         <button className="row-item action" onClick={props.onRefresh}>
           <Icon name="refresh" />

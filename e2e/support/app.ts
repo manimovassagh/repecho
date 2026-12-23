@@ -10,6 +10,7 @@ function fakeSpeech() {
   w.speechSynthesis.speak = (u: SpeechSynthesisUtterance) => w.__spoken.push({ text: u.text, micOpen: Boolean(w.__mic) });
   class FakeRecognition {
     heard: string[] = [];
+    onstart?: () => void;
     onresult?: (e: unknown) => void;
     onend?: () => void;
     onerror?: (e: unknown) => void;
@@ -18,7 +19,13 @@ function fakeSpeech() {
         setTimeout(() => (this.onerror?.({ error: w.__micError }), this.onend?.()), 10);
         return;
       }
+      if (w.__askPermission) {
+        // The system dialog is open; recording starts only after "Allow".
+        w.__allowMic = () => ((w.__mic = this), this.onstart?.());
+        return;
+      }
       w.__mic = this;
+      setTimeout(() => this.onstart?.(), 0);
     }
     /** Test hook: the user says something (other entries are the recognizer's second guesses). */
     hear(alternatives: string[]) {
@@ -28,6 +35,7 @@ function fakeSpeech() {
     stop() {
       if (w.__mic !== this) return;
       w.__mic = null;
+      if (w.__neverEnds) return; // iPhone: stop() is sometimes never answered
       setTimeout(() => {
         if (this.heard.length) this.onresult?.({ resultIndex: 0, results: [Object.assign(this.heard.map((transcript) => ({ transcript })), { isFinal: true })] });
         this.onend?.();

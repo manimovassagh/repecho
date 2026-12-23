@@ -5,7 +5,7 @@ import { Spinner } from './components';
 import { ApiError, getMe, logout, type Me } from './lib/api';
 import { getRoutines, getTemplates, type Routine } from './lib/hevyData';
 import { chooseTranscript, interpret } from './lib/interpret';
-import { buzz, isListening, say } from './lib/speech';
+import { buzz, clearMicReport, isListening, say } from './lib/speech';
 import {
   cacheClear,
   isOnboarded,
@@ -305,6 +305,7 @@ export default function App() {
           await logout().catch(() => undefined);
           cacheClear('');
           saveMe(null);
+          clearMicReport();
           setMe({ connected: false });
         }}
       />

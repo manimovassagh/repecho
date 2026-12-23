@@ -41,7 +41,7 @@ arrived in Hevy**, not only at the screen.
 | `connect` | connect, decline, forged login, expiring tokens, disconnect |
 | `routine` | a whole plan by voice, treadmill first, supersets, taps + RPE, skip, undo, missing weights |
 | `logging` | free logging, unclear sentences, follow-up questions, AI fallback, fast input, editing, settings |
-| `voice` | hold, tap, second guesses, never hears itself, blocked mic, no speech support |
+| `voice` | hold, tap, second guesses, never hears itself, blocked mic, phone quirks (lost release, engine that quits or never answers) |
 | `save` | review edits, Hevy errors 400/429/500, revoked access, offline, double tap, reload, discard |
 | `layout` | every screen on a small phone, a phone and a desktop |
 | `pwa` | opened without a signal mid-workout |
@@ -50,6 +50,8 @@ arrived in Hevy**, not only at the screen.
 
 - **A bug report becomes a failing test first**, then the fix. A misunderstood sentence goes into
   `tests/parser.test.ts`; something seen on screen becomes an `e2e` story.
+- **Voice problems on a real phone:** ask for Settings → *Copy microphone report*. It shows, with
+  timings, what that phone's speech engine did; replay it in `tests/speech.test.ts` or `e2e/voice`.
 - New logic: test it in `shared/` without a browser. Use `e2e` for a story a user would tell.
 - Find things the way a user does (`getByRole`, `getByLabel`), don't add sleeps, don't skip tests.
 - To see a failure: `npx playwright test --ui`, or the `playwright-report` artifact of the CI run.

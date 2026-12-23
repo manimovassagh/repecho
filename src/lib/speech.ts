@@ -17,96 +17,202 @@ export function abortListening() {
 /** True while the mic is open (used to stay quiet so we don't record ourselves). */
 export const isListening = () => listening;
 
+/* ---------- Mic report: what the phone's speech engine really did ---------- */
+
+type TraceEvent = [ms: number, event: string, detail?: string];
+interface Trace {
+  at: string;
+  events: TraceEvent[];
+}
+const TRACE_KEY = 'repecho.mic.v1';
+let trace: Trace | null = null;
+let traceStart = 0;
+
+/** Note something that happened during the current recording. */
+export function traceMic(event: string, detail?: string) {
+  if (trace && trace.events.length < 80) trace.events.push([Date.now() - traceStart, event, ...(detail === undefined ? [] : [detail.slice(0, 200)])] as TraceEvent);
+}
+function loadTraces(): Trace[] {
+  try {
+    return JSON.parse(localStorage.getItem(TRACE_KEY) ?? '[]') as Trace[];
+  } catch {
+    return [];
+  }
+}
+function saveTrace() {
+  try {
+    if (trace) localStorage.setItem(TRACE_KEY, JSON.stringify([...loadTraces().filter((t) => t.at !== trace!.at), trace].slice(-15)));
+  } catch {
+    /* storage blocked */
+  }
+}
+/** The last recordings as text, for a bug report. Stays on the device until the user copies it. */
+export function micReport(): string {
+  const lines = loadTraces().map((t) => `${t.at}\n${t.events.map(([ms, e, d]) => `  ${String(ms).padStart(5)} ms  ${e}${d === undefined ? '' : `  "${d}"`}`).join('\n')}`);
+  return [`RepEcho mic report`, navigator.userAgent, ...(lines.length ? lines : ['No recordings yet.'])].join('\n\n');
+}
+export function clearMicReport() {
+  try {
+    localStorage.removeItem(TRACE_KEY);
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/* ---------- Putting the pieces of a sentence together ---------- */
+
+type Result = ArrayLike<{ transcript: string }> & { isFinal?: boolean };
+const words = (s: string) => s.trim().replace(/\s+/g, ' ');
+
+/**
+ * Engines deliver a sentence in pieces, and differently: iPhones confirm the first part and leave
+ * the rest unconfirmed ("leg press" + "77 kilos 10 reps"); Android may repeat everything so far in
+ * every piece ("leg", "leg press", "leg press 77"). Returns the whole sentence, best guess first.
+ */
+export function assemble(results: ArrayLike<Result>): string[] {
+  let parts: string[][] = [];
+  for (const r of Array.from(results)) {
+    const alts = Array.from(r).map((a) => words(a?.transcript ?? '')).filter(Boolean);
+    if (!alts.length) continue;
+    const soFar = words(parts.map((p) => p[0]).join(' ')).toLowerCase();
+    const now = alts[0].toLowerCase();
+    if (soFar && (now === soFar || now.startsWith(`${soFar} `))) parts = [alts];
+    else parts.push(alts);
+  }
+  const best = parts.map((p) => p[0]).join(' ');
+  if (!best) return [];
+  const all = [best];
+  // Second guesses, one piece at a time; the last piece first (numbers are usually there).
+  for (let i = parts.length - 1; i >= 0; i--) for (const alt of parts[i].slice(1)) all.push(parts.map((p, k) => (k === i ? alt : p[0])).join(' '));
+  return [...new Set(all)].slice(0, 10);
+}
+
+/* ---------- Listening ---------- */
+
 export interface Listener {
   stop(): void;
   abort(): void;
 }
 
 export interface ListenHandlers {
+  /** The phone is really recording now (after the permission dialog). */
+  onStart?(): void;
+  /** What was understood so far; only called when it changed. */
   onInterim(text: string): void;
   /** Best transcript plus the recognizer's other guesses (best first). */
   onFinal(text: string, alternatives: string[]): void;
   onError(code: string): void;
-  onEnd(): void;
-  /** Called whenever new speech arrives (for silence detection). */
-  onActivity?(): void;
+  onEnd(heard: boolean): void;
 }
 
-/**
- * Start listening. `continuous` keeps the mic open until stop() (push-to-talk);
- * otherwise recognition ends by itself after a pause (tap mode).
- */
-export function listen(continuous: boolean, h: ListenHandlers): Listener {
+/** How long to wait for the engine's last words after stop(). iPhones sometimes never answer. */
+const ANSWER_MS = 1500;
+const FATAL = new Set(['not-allowed', 'service-not-allowed', 'network', 'language-not-supported']);
+
+/** Record until stop(). Always ends with onEnd, whatever the phone's speech engine does. */
+export function listen(h: ListenHandlers): Listener {
   // Stop any spoken confirmation first, or the mic would record it.
   try {
     speechSynthesis?.cancel();
   } catch {
     /* ignore */
   }
+  traceStart = Date.now();
+  trace = { at: new Date().toISOString(), events: [] };
   const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-  const rec: Rec = new Ctor();
-  rec.lang = 'en-US';
-  rec.interimResults = true;
-  rec.continuous = continuous;
-  rec.maxAlternatives = 5;
-  // Final results, each with its alternatives (best first).
-  const finals: string[][] = [];
-  let interim = '';
-  let delivered = false;
-  const deliver = () => {
-    if (delivered) return;
-    delivered = true;
-    const best = finals.map((alts) => alts[0]).join(' ').trim() || interim.trim();
-    if (!best) return;
-    // Variants: swap in the alternatives of the last final result (where misheard words usually are).
-    const alts = [best];
-    const last = finals[finals.length - 1];
-    if (last) {
-      const head = finals.slice(0, -1).map((a) => a[0]).join(' ');
-      for (const alt of last.slice(1)) alts.push(`${head} ${alt}`.trim());
-    }
-    h.onFinal(best, [...new Set(alts)]);
-  };
-  rec.onresult = (e: any) => {
-    h.onActivity?.();
-    interim = '';
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i];
-      if (r.isFinal) {
-        const alts: string[] = [];
-        for (let k = 0; k < r.length; k++) if (r[k]?.transcript) alts.push(String(r[k].transcript).trim());
-        finals[i] = alts.length ? alts : [''];
-      } else interim += r[0].transcript;
-    }
-    h.onInterim((finals.map((a) => a[0]).join(' ') + ' ' + interim).trim());
-  };
-  rec.onerror = (e: any) => {
-    if (e.error !== 'no-speech' && e.error !== 'aborted') h.onError(e.error);
-  };
-  rec.onend = () => {
+  let rec: Rec = null;
+  let heard: string[] = [];
+  let stopping = false;
+  let ended = false;
+  let failed = false;
+  let restarts = 0;
+  let watchdog: number | undefined;
+
+  const finish = (why: string) => {
+    if (ended) return;
+    ended = true;
+    window.clearTimeout(watchdog);
     listening = false;
-    deliver();
-    h.onEnd();
+    active = null;
+    traceMic(why, heard[0]);
+    saveTrace();
+    const old = rec;
+    rec = null;
+    if (old) {
+      old.onresult = old.onend = old.onerror = old.onstart = null;
+      try { old.abort(); } catch { /* already stopped */ }
+    }
+    if (heard.length) h.onFinal(heard[0], heard);
+    h.onEnd(heard.length > 0 || failed);
   };
-  try {
-    rec.start();
-    listening = true;
-  } catch {
-    listening = false;
-    h.onError('start-failed');
-    h.onEnd();
-  }
+
+  const open = () => {
+    const r: Rec = new Ctor();
+    rec = r;
+    r.lang = 'en-US';
+    r.interimResults = true;
+    r.continuous = true;
+    r.maxAlternatives = 5;
+    r.onstart = () => {
+      traceMic('start');
+      h.onStart?.();
+    };
+    r.onresult = (e: any) => {
+      const next = assemble(e.results);
+      const changed = next[0] !== heard[0];
+      if (next.length) heard = next;
+      if (changed && next.length) {
+        traceMic(Array.from(e.results as ArrayLike<Result>).every((x) => x.isFinal) ? 'final' : 'interim', next[0]);
+        h.onInterim(next[0]);
+      }
+    };
+    r.onerror = (e: any) => {
+      traceMic('error', String(e.error));
+      if (FATAL.has(e.error)) {
+        failed = true;
+        h.onError(e.error);
+      }
+    };
+    r.onend = () => {
+      if (stopping || heard.length || failed) return finish('end');
+      // The engine gave up by itself before hearing anything (common on phones right after the
+      // app has spoken): open the mic again while the user is still talking to us.
+      if (restarts >= 3) return finish('gave up');
+      restarts++;
+      traceMic('restart');
+      window.setTimeout(() => {
+        if (ended) return;
+        if (stopping) return finish('end');
+        open();
+      }, 200);
+    };
+    try {
+      r.start();
+      traceMic('open');
+    } catch {
+      failed = true;
+      h.onError('start-failed');
+      finish('start failed');
+    }
+  };
+
+  listening = true;
   const handle = {
     stop: () => {
-      try { rec.stop(); } catch { /* already stopped */ }
+      if (stopping || ended) return;
+      stopping = true;
+      traceMic('stop');
+      watchdog = window.setTimeout(() => finish('no answer'), ANSWER_MS);
+      try { rec?.stop(); } catch { /* already stopped */ }
     },
     abort: () => {
-      delivered = true;
-      listening = false;
-      try { rec.abort(); } catch { /* already stopped */ }
+      heard = [];
+      failed = true; // cancelled on purpose: no "didn't hear you"
+      finish('abort');
     },
   };
   active = handle;
+  open();
   return handle;
 }
 
