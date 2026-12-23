@@ -52,7 +52,7 @@ test('spoken sentences become the right sets in Hevy', async ({ app, page }) => 
   await page.addInitScript(recordedMic);
   await app.connect();
   await app.startRoutine('Drop In');
-  await expect(page.locator('.mic-label')).toContainText('Hold to talk', { timeout: 40_000 }); // engine loaded
+  await expect(page.locator('.mic-label')).toContainText('Tap or hold to talk', { timeout: 40_000 }); // engine loaded
   const said = (s: string) => {
     const i = SETS.indexOf(s);
     expect(i, s).toBeGreaterThanOrEqual(0);

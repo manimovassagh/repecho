@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ExerciseTemplate, LogEntry, LoggedSet, Settings, Workout } from '../shared/types';
 import { addExercise, applyAction, completeSetById, deleteSet, describeUndo, newWorkout, planSummary, removeExercise, shortTitle, updateSet, workoutStats, type PlannedSet } from '../shared/workout';
 import { COMMON_EXERCISES, buildGrammar } from '../shared/voiceGrammar';
@@ -72,6 +72,11 @@ export default function App() {
   }, []);
 
   useWakeLock(settings.keepAwake && screen === 'workout');
+
+  // Every screen starts at its top, not where the last one was scrolled to.
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0); // braces matter: newer browsers return a promise here, which React would call
+  }, [screen]);
 
   // Who am I? Also reads ?connected / ?auth_error after the OAuth redirect.
   useEffect(() => {

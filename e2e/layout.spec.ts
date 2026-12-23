@@ -24,7 +24,9 @@ for (const [device, width, height] of [['small phone', 320, 568], ['phone', 390,
     for (const c of [app.mic, page.getByLabel('Type a set'), page.locator('.last-rpe'), page.getByRole('button', { name: 'Finish', exact: true })]) await expect(c).toBeInViewport({ ratio: 1 });
     await app.done.first().click();
     await fits(page, 'set editor');
+    await page.evaluate(() => window.scrollTo(0, 9999));
     await app.finish();
+    await expect(page.getByText('Duration'), 'review starts at the top').toBeInViewport();
     await fits(page, 'review');
     await expect(page.getByRole('button', { name: 'Save to Hevy' })).toBeInViewport({ ratio: 1 });
   });
