@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- Settings → "Copy microphone report": what the mic heard in the last 15 recordings, for bug
+  reports. It stays on the phone until you copy it.
 - End-to-end tests of the whole app in a browser, with a strict fake Hevy, on every pull request
   and before every deploy. Test strategy in `docs/TESTING.md`.
 - Supersets from a routine alternate (A1 → B1 → A2 → B2) and RepEcho says which exercise is next.
@@ -34,6 +36,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   browser's native dialog.
 
 ### Fixed
+- Voice on phones, reported from an iPhone: the second half of a sentence ("leg press" + "77 kilos
+  10 reps") is no longer dropped, the mic can't get stuck listening (also after the permission
+  dialog), it reopens when the phone's speech engine quits early, and Android's repeated words are
+  not doubled. A pause after the exercise name no longer cuts the sentence.
+- When nothing was heard, RepEcho says so.
 - Opening RepEcho without a signal shows the workout in progress instead of "Can't reach RepEcho".
 - Answering a question lands on the right exercise: "squats 100 kilos" → "How many reps?" no longer
   puts the answer on the previous exercise.

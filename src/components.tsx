@@ -4,13 +4,22 @@ import type { ExerciseTemplate, LoggedSet, SetType, Unit } from '../shared/types
 import { SET_TYPES } from '../shared/types';
 import { LB_TO_KG, formatDuration, formatWeight, usesDuration, usesReps, usesWeight } from '../shared/workout';
 import { Icon } from './ui';
-import { abortListening, listen, speechSupported, type Listener } from './lib/speech';
+import { parseLocal } from '../shared/localParser';
+import { abortListening, listen, speechSupported, traceMic, type Listener } from './lib/speech';
 
 export function Spinner() {
   return <span className="spinner" aria-hidden="true" />;
 }
 
 /* ---------- Mic: hold to talk, or tap to start and tap to stop ---------- */
+
+/** Milliseconds of silence that end a sentence: short when it is complete, longer when it isn't. */
+function silenceFor(text: string): number {
+  const p = parseLocal(text, { unit: 'kg', last: null });
+  const a = p.actions[0];
+  const complete = p.confident && a && a.kind !== 'switch_exercise' && a.kind !== 'unknown' && !(a.kind === 'add_set' && a.reps == null && a.duration_seconds == null);
+  return complete ? 1200 : 2800;
+}
 
 export function MicButton({ onText, busy }: { onText: (t: string, alternatives?: string[]) => void; busy: boolean }) {
   const [listening, setListening] = useState(false);
@@ -19,15 +28,21 @@ export function MicButton({ onText, busy }: { onText: (t: string, alternatives?:
   const [error, setError] = useState<string | null>(null);
   const rec = useRef<Listener | null>(null);
   const downAt = useRef(0);
-  const startedAt = useRef(0);
+  const startedAt = useRef<number | null>(null);
   const lastSpeech = useRef(0);
+  const sentence = useRef('');
   const mode = useRef<'hold' | 'tap'>('hold');
   const timer = useRef<number>();
   const supported = speechSupported();
 
   const stop = () => {
-    rec.current?.stop();
     window.clearInterval(timer.current);
+    rec.current?.stop();
+  };
+
+  const toTapMode = () => {
+    mode.current = 'tap';
+    setTapMode(true);
   };
 
   const start = () => {
@@ -36,36 +51,46 @@ export function MicButton({ onText, busy }: { onText: (t: string, alternatives?:
     setListening(true);
     setTapMode(false);
     mode.current = 'hold';
-    startedAt.current = Date.now();
+    startedAt.current = null;
     lastSpeech.current = 0;
-    rec.current = listen(true, {
-      onInterim: setInterim,
-      onActivity: () => (lastSpeech.current = Date.now()),
+    sentence.current = '';
+    const openedAt = Date.now();
+    // Whatever the phone does, silence ends the recording; nothing stays open for long.
+    timer.current = window.setInterval(() => {
+      const now = Date.now();
+      if (lastSpeech.current) {
+        // A finished sentence is logged quickly; "leg press …" gets time for the numbers.
+        const patience = silenceFor(sentence.current) + (mode.current === 'hold' ? 1500 : 0);
+        if (now - lastSpeech.current > patience) stop();
+      } else if (startedAt.current !== null) {
+        if (now - startedAt.current > (mode.current === 'hold' ? 12_000 : 7000)) stop();
+      } else if (now - openedAt > 45_000) stop(); // permission dialog left open
+    }, 200);
+    rec.current = listen({
+      onStart: () => (startedAt.current = Date.now()),
+      onInterim: (t) => {
+        sentence.current = t;
+        lastSpeech.current = Date.now();
+        setInterim(t);
+      },
       onFinal: (t, alts) => onText(t, alts),
       onError: (code) =>
         setError(
           code === 'not-allowed' || code === 'service-not-allowed'
-            ? 'Microphone blocked. Allow it in your browser settings, or type below.'
+            ? 'Microphone or speech recognition is blocked. Allow both in your phone settings, or type below.'
             : code === 'network'
               ? 'Speech service unreachable. Type below instead.'
               : `Mic error (${code}). Try again or type below.`,
         ),
-      onEnd: () => {
+      onEnd: (heard) => {
         window.clearInterval(timer.current);
         setListening(false);
         setTapMode(false);
         setInterim('');
         rec.current = null;
+        if (!heard) setError("I didn't hear anything. Speak English, close to the phone, or type below.");
       },
     });
-    // Tap mode ends by itself after a short pause; nothing stays open for long.
-    timer.current = window.setInterval(() => {
-      const now = Date.now();
-      if (now - startedAt.current > 15_000) return stop();
-      if (mode.current !== 'tap') return;
-      if (lastSpeech.current && now - lastSpeech.current > 1500) return stop();
-      if (!lastSpeech.current && now - startedAt.current > 6000) return stop();
-    }, 250);
   };
 
   useEffect(() => () => rec.current?.abort(), []);
@@ -100,17 +125,25 @@ export function MicButton({ onText, busy }: { onText: (t: string, alternatives?:
           e.preventDefault();
           if (listening) return stop(); // second tap in tap mode
           downAt.current = Date.now();
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId); // still get the release if the finger slides off
+          } catch {
+            /* not supported */
+          }
           start();
         }}
         onPointerUp={() => {
           if (!listening) return;
-          if (Date.now() - downAt.current > 450) stop(); // released after holding
-          else {
-            mode.current = 'tap';
-            setTapMode(true);
-          }
+          traceMic('release');
+          // Released after holding, unless the permission dialog was in the way.
+          if (Date.now() - downAt.current > 450 && startedAt.current !== null) stop();
+          else toTapMode();
         }}
-        onPointerCancel={() => listening && stop()}
+        onPointerCancel={() => {
+          // The phone took over the touch (permission dialog, scrolling): keep listening.
+          traceMic('touch cancelled');
+          if (listening) toTapMode();
+        }}
         onContextMenu={(e) => e.preventDefault()}
       >
         {listening ? (
